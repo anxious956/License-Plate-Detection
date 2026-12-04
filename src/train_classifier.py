@@ -49,7 +49,7 @@ def build_transforms(augment: str, size: tuple[int, int]):
             transforms.RandomResizedCrop(size, scale=(0.7, 1.0), ratio=(1.4, 2.1)),
             transforms.RandomPerspective(distortion_scale=0.25, p=0.5),
             transforms.RandomRotation(8),
-            transforms.ColorJitter(0.4, 0.4, 0.4, 0.05),
+            transforms.ColorJitter(0.4, 0.4, 0.4),  # no hue shift: plate color is a key state cue
             transforms.RandomApply([transforms.GaussianBlur(5, sigma=(0.1, 2.0))], p=0.3),
         ],
     }[augment]
@@ -121,7 +121,7 @@ class ExternalStates(torch.utils.data.Dataset):
     with its folder names mapped onto our class indices. Used to test how well the classifier
     works on plates from another source than it was trained on."""
 
-    def __init__(self, root: str, classes: list[str], tf):
+    def __init__(self, root: str, classes: list[str], tf, exclude_like: str | Path | None = None):
         index = {norm_state(c): i for i, c in enumerate(classes)}
         self.items, self.skipped = [], []
         for d in sorted(p for p in Path(root).iterdir() if p.is_dir()):
@@ -131,15 +131,53 @@ class ExternalStates(torch.utils.data.Dataset):
             for f in sorted(d.iterdir()):
                 if f.suffix.lower() in {".jpg", ".jpeg", ".png"}:
                     self.items.append((f, index[norm_state(d.name)]))
+        # Drop near-duplicates of training images (~2% of tolgadincer also appears in gpiosenka train),
+        # otherwise the "other dataset" score is partly measured on images the model trained on.
+        self.n_excluded = 0
+        if exclude_like is not None:
+            seen = set(_hashes(Path(exclude_like)).values())
+            ext = _hashes(Path(root))
+            before = len(self.items)
+            self.items = [(f, y) for f, y in self.items if ext.get(str(f)) not in seen]
+            self.n_excluded = before - len(self.items)
         self.tf = tf
 
     def __len__(self):
         return len(self.items)
 
     def __getitem__(self, i):
-        from PIL import Image
         f, y = self.items[i]
-        return self.tf(Image.open(f).convert("RGB")), y
+        return self.tf(load_image(f)), y
+
+
+def load_image(f, size=(448, 256)):
+    """Open an image fast and safely. Some external photos are >100 megapixels: allow them, and let
+    the JPEG decoder downscale while decoding (draft mode) instead of decoding full size."""
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    im = Image.open(f)
+    im.draft("RGB", size)
+    return im.convert("RGB")
+
+
+_HASH_CACHE: dict[str, dict[str, int]] = {}
+
+
+def _hashes(root: Path) -> dict[str, int]:
+    """64-bit difference hash per image under `root` (cached per process: tune.py reuses it for every run)."""
+    key = str(root.resolve())
+    if key not in _HASH_CACHE:
+        out = {}
+        for f in sorted(root.rglob("*")):
+            if f.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+                try:
+                    g = load_image(f, (64, 64)).convert("L").resize((9, 8))
+                    px = list(g.getdata())
+                    out[str(f)] = sum(1 << i for i in range(64) if px[(i // 8) * 9 + i % 8] > px[(i // 8) * 9 + i % 8 + 1])
+                except Exception:  # noqa: BLE001  (unreadable file: keep it, just no hash)
+                    pass
+        _HASH_CACHE[key] = out
+    return _HASH_CACHE[key]
 
 
 def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/classify",
@@ -243,13 +281,15 @@ def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/clas
 
     extra = {}
     if extra_test:  # plates from a different dataset: does the model generalize?
-        ext = ExternalStates(extra_test, classes, eval_tf)
+        ext = ExternalStates(extra_test, classes, eval_tf, exclude_like=find_split(root, ["train"]))
         if ext.skipped:
             print(f"[{name}] external test: no matching class for {ext.skipped}")
+        print(f"[{name}] external test: {len(ext)} images "
+              f"({ext.n_excluded} near-duplicates of training images removed)", flush=True)
         ext_acc, _, ext_preds, ext_labels = evaluate(model, DataLoader(ext, **kw), device)
         extra = {"external_acc": round(float(ext_acc), 4),
                  "external_macro_f1": round(float(f1_score(ext_labels, ext_preds, average="macro")), 4),
-                 "external_images": len(ext)}
+                 "external_images": len(ext), "external_dupes_removed": ext.n_excluded}
 
     row = {
         "name": name, "group": group, "changed": changed,
