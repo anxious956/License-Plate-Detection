@@ -1,0 +1,55 @@
+# State-classifier sweep (one setting changed at a time from `base`).
+# 56 classes, ~8.2k training crops. Each resnet18 run is a few minutes on a Colab T4.
+
+base:
+  arch: resnet18
+  pretrained: true
+  freeze_backbone: false
+  epochs: 15
+  batch: 64
+  lr: 0.001
+  weight_decay: 0.0001
+  label_smoothing: 0.0
+  augment: light
+  img_h: 128
+  img_w: 224
+  patience: 5
+  seed: 42
+
+groups:
+  # Which backbone? (accuracy vs size vs speed)
+  architecture:
+    param: arch
+    values: [resnet18, resnet50, efficientnet_b0, mobilenet_v3_large]
+
+  # Learning rate (AdamW + one-cycle schedule)
+  learning_rate:
+    param: lr
+    values: [0.0001, 0.0003, 0.001, 0.003]
+
+  # Batch size
+  batch_size:
+    param: batch
+    values: [32, 64, 128]
+
+  # Data augmentation strength (no horizontal flips: mirrored text is not a real plate)
+  augmentation:
+    param: augment
+    values: [none, light, strong]
+
+  # Regularization
+  label_smoothing:
+    param: label_smoothing
+    values: [0.0, 0.1]
+
+  # Transfer learning: train only the new head, or train from random weights
+  transfer:
+    runs:
+      - {name: frozen_backbone, freeze_backbone: true}
+      - {name: from_scratch, pretrained: false, epochs: 30, patience: 8}
+
+  # Fill in after looking at the results above, then: python src/tune.py classifier ... --only final
+  final:
+    manual: true
+    runs:
+      - {name: final_tuned, arch: efficientnet_b0, lr: 0.001, augment: strong, label_smoothing: 0.1, epochs: 30, patience: 8}

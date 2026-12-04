@@ -1,0 +1,35 @@
+# ---- Datasets (too big for GitHub; notebooks download them in Colab) ----
+*.zip
+archive/
+archive (2)/
+new plates/
+data/
+datasets/
+
+# Reference notebook from Kaggle (not our work)
+ocr-performance-analysis-on-license-plates.ipynb
+
+# ---- Training outputs ----
+runs/
+wandb/
+*.pt
+*.pth
+*.onnx
+!models/*.pt
+
+# ---- Python / Jupyter ----
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Course handout
+ECE 488 Project Requirements.pdf
