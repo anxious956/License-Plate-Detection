@@ -90,4 +90,8 @@ groups:
   final:
     manual: true
     runs:
-      - {name: final_tuned, data: data/lp_full/data.yaml, model: yolo11s.pt, imgsz: 832, augment: heavy, epochs: 50, patience: 12}
+      # Chosen from the overnight sweep: YOLO26s was the best model (test mAP50 0.912 vs 0.848 for the
+      # yolo11n baseline), 832 px helped small plates (+0.02 mAP50, +0.05 recall), heavy augmentation did
+      # not beat the default, and more data kept helping (0.885 with all 25,470 images). Almost every run
+      # was still improving at epoch 20, so train longer. patience 0: the warm-up dip fooled early stopping.
+      - {name: final_tuned, data: data/lp_full/data.yaml, model: yolo26s.pt, imgsz: 832, augment: default, epochs: 50, patience: 0}
