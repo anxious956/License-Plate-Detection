@@ -72,6 +72,13 @@ groups:
       - {name: train_500_full20, data: data/lp_500/data.yaml, patience: 0}
       - {name: train_2000_full20, data: data/lp_2000/data.yaml, patience: 0}
 
+  # Same warm-up dip problem for the bigger model: yolo11m early-stopped at epoch 9 with its best
+  # val mAP at epoch 1, so its score is not comparable. Run with: --only model_size_fair
+  model_size_fair:
+    manual: true
+    runs:
+      - {name: yolo11m_full20, model: yolo11m.pt, patience: 0}
+
   # The 25,500-image point of the data-size curve (~2-3 h by itself). Run with: --only data_size_full
   data_size_full:
     manual: true
