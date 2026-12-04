@@ -1,19 +1,31 @@
 # Detector hyperparameter sweep (one setting changed at a time from `base`).
-# ~13 runs. With yolo11n at 50 epochs on the 433-image Kaggle set, each run is a
-# few minutes on a Colab T4; the yolo11m and imgsz=832 runs take longer.
+#
+# Data: Kaggle "fareselmenshawii/large-license-plate-dataset" (25,500 train / 1,000 val / 400 test).
+# To keep the sweep affordable on Colab, every run trains on the same random 5,000-image
+# subset (data/lp_5k, passed with --data). All runs are scored on the same 400 test images,
+# plus the 222 OpenALPR US photos when --extra-test is given.
+#
+# Rough cost on a Colab T4: yolo11n, 5k images, 30 epochs ≈ 30-40 min per run.
+# An L4 or A100 runtime is 2-4x faster.
 
 base:
   model: yolo11n.pt     # COCO-pretrained YOLO11 nano
-  epochs: 50
+  epochs: 30
   imgsz: 640
   batch: 16
   lr0: 0.01
   optimizer: SGD
   augment: default
-  patience: 20
+  patience: 10
   seed: 42
 
 groups:
+  # How much does more training data help? (same val/test images for all three)
+  data_size:
+    runs:
+      - {name: train_500, data: data/lp_500/data.yaml}
+      - {name: train_25k_full, data: data/lp_full/data.yaml}
+
   # Does a bigger network help, and what does it cost in speed?
   model_size:
     param: model
@@ -27,7 +39,7 @@ groups:
   # Learning rate (SGD)
   learning_rate:
     param: lr0
-    values: [0.001, 0.005, 0.01, 0.02]
+    values: [0.001, 0.01, 0.02]
 
   # Optimizer (AdamW wants a smaller learning rate)
   optimizer:
@@ -42,11 +54,11 @@ groups:
   # Transfer learning vs training from random weights
   pretraining:
     runs:
-      - {name: from_scratch, model: yolo11n.yaml, epochs: 100}
+      - {name: from_scratch, model: yolo11n.yaml, epochs: 60, patience: 20}
 
-  # Fill in after looking at the results above: combine the best settings
-  # and train longer. Then run: python src/tune_detector.py ... --only final
+  # Fill in after looking at the results above: combine the best settings, use ALL
+  # 25,500 training images, and train longer. Run with: --only final
   final:
-    manual: true          # skipped by a normal sweep; run it with --only final
+    manual: true          # skipped by a normal sweep
     runs:
-      - {name: final_tuned, model: yolo11s.pt, imgsz: 832, lr0: 0.01, augment: heavy, epochs: 100, patience: 30}
+      - {name: final_tuned, data: data/lp_full/data.yaml, model: yolo11s.pt, imgsz: 832, augment: heavy, epochs: 60, patience: 15}
