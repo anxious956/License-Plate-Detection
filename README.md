@@ -35,9 +35,6 @@ and upload them to `MyDrive/License-Plate-Detection/kaggle_zips/`:
 - `gpiosenka__us-license-plates-image-classification.zip`
 - `tolgadincer__us-license-plates.zip`
 
-The tolgadincer zip used here was re-encoded so the longest side is at most 1024 px. It is
-only a test set, and this cuts it from 3 GB to 0.5 GB.
-
 | Notebook | |
 |---|---|
 | [Overnight v2: both sweeps in one session](notebooks/overnight_v2.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/overnight_v2.ipynb) |
