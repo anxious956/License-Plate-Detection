@@ -61,6 +61,14 @@ single factor. All runs are scored on a held-out **test** split that training ne
 `src/plot_results.py` turns the results CSVs into slide-ready charts (`results/figures/`)
 and a summary table (`results/summary.md`).
 
+## Literature review
+
+[reports/License plate detection OCR literature.md](reports/License%20plate%20detection%20OCR%20literature.md)
+covers about 25 sources on plate detection, plate OCR, ALPR datasets and leakage, and US state identification.
+For each one it notes the problem, method, data, key results and what it means for this project. It also has a
+table of published baselines to compare against and a linked reference list. The raw research notes are in
+[research_notes/](research_notes/).
+
 ## Repository layout
 
 ```
