@@ -107,10 +107,45 @@ def evaluate(model, loader, device, criterion=None):
     return (preds == labels).mean(), loss_sum / len(labels), preds, labels
 
 
+ALIASES = {"HAWAI": "HAWAII", "MISSIPPI": "MISSISSIPPI"}  # spelling in the gpiosenka folders
+
+
+def norm_state(name: str) -> str:
+    """'New Hampshire', 'NEW HAMPSHIRE', 'NewHampshire' -> 'NEWHAMPSHIRE'."""
+    key = "".join(c for c in name.upper() if c.isalpha())
+    return ALIASES.get(key, key)
+
+
+class ExternalStates(torch.utils.data.Dataset):
+    """A different state dataset (e.g. Kaggle tolgadincer/us-license-plates, `data/<State>/*.jpg`),
+    with its folder names mapped onto our class indices. Used to test how well the classifier
+    works on plates from another source than it was trained on."""
+
+    def __init__(self, root: str, classes: list[str], tf):
+        index = {norm_state(c): i for i, c in enumerate(classes)}
+        self.items, self.skipped = [], []
+        for d in sorted(p for p in Path(root).iterdir() if p.is_dir()):
+            if norm_state(d.name) not in index:
+                self.skipped.append(d.name)
+                continue
+            for f in sorted(d.iterdir()):
+                if f.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+                    self.items.append((f, index[norm_state(d.name)]))
+        self.tf = tf
+
+    def __len__(self):
+        return len(self.items)
+
+    def __getitem__(self, i):
+        from PIL import Image
+        f, y = self.items[i]
+        return self.tf(Image.open(f).convert("RGB")), y
+
+
 def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/classify",
                    results_csv: str = "results/classifier_experiments.csv",
                    group: str = "-", changed: str = "-", workers: int = 4,
-                   data_fraction: float = 1.0) -> dict:
+                   data_fraction: float = 1.0, extra_test: str | None = None) -> dict:
     from sklearn.metrics import classification_report, confusion_matrix, f1_score
 
     p = {**DEFAULTS, **params}
@@ -206,6 +241,16 @@ def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/clas
             torch.cuda.synchronize()
     ms = (time.time() - t) * 1000 / len(x)
 
+    extra = {}
+    if extra_test:  # plates from a different dataset: does the model generalize?
+        ext = ExternalStates(extra_test, classes, eval_tf)
+        if ext.skipped:
+            print(f"[{name}] external test: no matching class for {ext.skipped}")
+        ext_acc, _, ext_preds, ext_labels = evaluate(model, DataLoader(ext, **kw), device)
+        extra = {"external_acc": round(float(ext_acc), 4),
+                 "external_macro_f1": round(float(f1_score(ext_labels, ext_preds, average="macro")), 4),
+                 "external_images": len(ext)}
+
     row = {
         "name": name, "group": group, "changed": changed,
         **{k: p[k] for k in ("arch", "pretrained", "freeze_backbone", "epochs", "batch", "lr",
@@ -213,6 +258,7 @@ def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/clas
         "img_size": f"{size[0]}x{size[1]}", "data_fraction": data_fraction,
         "best_epoch": best_epoch, "best_val_acc": round(float(best_acc), 4),
         "test_acc": round(float(test_acc), 4), "test_macro_f1": round(float(macro_f1), 4),
+        **extra,
         "inference_ms_per_img": round(ms, 3),
         "params_M": round(sum(q.numel() for q in model.parameters()) / 1e6, 2),
         "train_minutes": round(train_min, 1), "run_dir": str(run_dir),
@@ -251,11 +297,12 @@ def main() -> None:
     ap.add_argument("--results-csv", default="results/classifier_experiments.csv")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--data-fraction", type=float, default=1.0, help="train on a fraction of train/ (quick tests)")
+    ap.add_argument("--extra-test", help="second state dataset, one sub-folder per state (e.g. archive/data)")
     a = ap.parse_args()
 
     params = {k: getattr(a, k) for k in DEFAULTS}
     run_experiment(a.name, a.data, params, out_dir=a.out_dir, results_csv=a.results_csv,
-                   workers=a.workers, data_fraction=a.data_fraction)
+                   workers=a.workers, data_fraction=a.data_fraction, extra_test=a.extra_test)
 
 
 if __name__ == "__main__":

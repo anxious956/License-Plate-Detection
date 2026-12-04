@@ -29,6 +29,8 @@ def main() -> None:
     ap.add_argument("--results-csv", help="default: results/<task>_experiments.csv")
     ap.add_argument("--device", default=None, help="detector only: 0, cpu, ...")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--extra-test", help="second test set: detector = OpenALPR US data.yaml, "
+                                         "classifier = folder of state sub-folders (e.g. archive/data)")
     ap.add_argument("--list", action="store_true", help="print the experiments and exit")
     a = ap.parse_args()
 
@@ -54,7 +56,8 @@ def main() -> None:
         if a.epochs:
             params["epochs"] = a.epochs
         print(f"\n===== {e['name']}  ({e['changed']}) =====")
-        common = dict(results_csv=results_csv, group=e["group"], changed=e["changed"], workers=a.workers)
+        common = dict(results_csv=results_csv, group=e["group"], changed=e["changed"],
+                      workers=a.workers, extra_test=a.extra_test)
         if a.task == "detector":
             from train_detector import run_experiment
             run_experiment(e["name"], a.data, params, project=a.project or "runs/detect",

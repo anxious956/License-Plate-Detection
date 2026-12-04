@@ -11,9 +11,16 @@ car photo ──► [1] YOLO11 plate detector ──► plate crop ──► [2]
 
 | Stage | Task | Model | Dataset |
 |---|---|---|---|
-| 1 (main) | Find plates in an image (object detection) | YOLO11 (Ultralytics), COCO-pretrained, fine-tuned | [andrewmvd/car-plate-detection](https://www.kaggle.com/datasets/andrewmvd/car-plate-detection): 433 images, VOC boxes |
+| 1 (main) | Find plates in an image (object detection) | YOLO11 (Ultralytics), COCO-pretrained, fine-tuned | [Large License Plate Detection Dataset](https://www.kaggle.com/datasets/fareselmenshawii/large-license-plate-dataset): 25,500 / 1,000 / 400 images, YOLO labels |
 | 2 | Which of 56 US states/territories issued the plate (classification) | ResNet / EfficientNet / MobileNet, ImageNet-pretrained | [gpiosenka/us-license-plates-image-classification](https://www.kaggle.com/datasets/gpiosenka/us-license-plates-image-classification): 8,161 train crops |
 | Demo | Read the plate text | EasyOCR (off the shelf, not trained here) | – |
+
+Each model also gets a **second test set from a different source** that it never trains on:
+
+| Model | Extra test set | What it shows |
+|---|---|---|
+| Detector | [OpenALPR benchmark, US](https://github.com/openalpr/benchmarks/tree/master/endtoend/us): 222 US car photos | Does it find US plates in photos from another source? |
+| State classifier | [tolgadincer/us-license-plates](https://www.kaggle.com/datasets/tolgadincer/us-license-plates): ~4,460 plate photos, 51 classes | Does it recognize states on plates outside its own dataset? |
 
 ## Run it on Google Colab
 
@@ -34,13 +41,21 @@ Set **Runtime → Change runtime type → GPU** first.
 Each sweep changes one setting from a baseline at a time, so every chart compares a
 single factor. All runs are scored on a held-out **test** split that training never sees.
 
-- **Detector** ([configs/detector_sweep.yaml](configs/detector_sweep.yaml)): model size (n/s/m),
-  input size (416/640/832), learning rate, SGD vs AdamW, augmentation (none/default/heavy),
-  pretrained vs from scratch. Metrics: mAP@50, mAP@50-95, precision, recall, ms/image.
-- **Classifier** ([configs/classifier_sweep.yaml](configs/classifier_sweep.yaml)): architecture,
-  learning rate, batch size, augmentation, label smoothing, frozen backbone vs fine-tune vs
-  from scratch. Metrics: test accuracy, macro-F1, ms/image.
-- Then a **final** run combines the best settings and trains longer.
+- **Detector** ([configs/detector_sweep.yaml](configs/detector_sweep.yaml)):
+  - Training-set size: 500 vs 5,000 vs 25,500 images.
+  - Model size: n/s/m.
+  - Input size: 416/640/832.
+  - Learning rate, and SGD vs AdamW.
+  - Augmentation: none/default/heavy.
+  - Pretrained vs from scratch.
+  - Each sweep run trains on the same 5,000-image subset to fit Colab time.
+  - Metrics: mAP@50, mAP@50-95, precision, recall, OpenALPR US mAP, ms/image.
+- **Classifier** ([configs/classifier_sweep.yaml](configs/classifier_sweep.yaml)):
+  - Architecture, learning rate, batch size.
+  - Augmentation, label smoothing.
+  - Frozen backbone vs fine-tune vs from scratch.
+  - Metrics: test accuracy, macro-F1, accuracy on the other state dataset, ms/image.
+- Then a **final** run combines the best settings, uses all the training data, and trains longer.
 
 `src/plot_results.py` turns the results CSVs into slide-ready charts (`results/figures/`)
 and a summary table (`results/summary.md`).
@@ -51,7 +66,7 @@ and a summary table (`results/summary.md`).
 configs/    sweep definitions (YAML)
 notebooks/  Colab notebooks 01-03
 src/
-  prepare_detection_data.py  Pascal VOC -> YOLO format + train/val/test split
+  prepare_detection_data.py  YOLO / Pascal VOC / OpenALPR -> YOLO layout, training subsets
   train_detector.py          train + test-evaluate one YOLO run
   train_classifier.py        train + test-evaluate one state-classifier run
   tune.py                    run a sweep (resumable)
@@ -66,8 +81,9 @@ docs/       presentation outline
 
 ```bash
 pip install -r requirements.txt
-python src/prepare_detection_data.py --src <downloaded car-plate-detection folder> --out data/plates_yolo
-python src/tune.py detector --data data/plates_yolo/data.yaml --list
+python src/prepare_detection_data.py --format yolo --src <large-license-plate-dataset folder> --out data/lp_5k --train-size 5000
+python src/prepare_detection_data.py --format openalpr --src <benchmarks>/endtoend/us --out data/openalpr_us
+python src/tune.py detector --data data/lp_5k/data.yaml --extra-test data/openalpr_us/data.yaml --list
 python src/train_classifier.py --data "data/new plates" --name quick --epochs 2 --data-fraction 0.1
 python src/pipeline.py --detector models/plate_detector.pt --ocr --source some_car.jpg
 ```
@@ -87,5 +103,11 @@ for plate in read_plates(frame_bgr, detector):     # frame from cv2 / camera
 
 ## Credits
 
-Datasets: andrewmvd (Kaggle, car-plate-detection) and gpiosenka (Kaggle, US license plates
-image classification). Detection framework: Ultralytics YOLO11. OCR: EasyOCR.
+Datasets:
+- Fares Elmenshawii, Large License Plate Detection Dataset (Kaggle, CC0). Its images come from
+  Google Open Images, where each image carries its own license (mostly CC BY 2.0).
+- gpiosenka, US license plates image classification (Kaggle).
+- Tolga Dinçer, US License Plates (Kaggle, CC BY-SA 4.0). Used for testing only.
+- OpenALPR benchmarks, US end-to-end set (GitHub, AGPL-3.0). Used for testing only, not redistributed here.
+
+Detection framework: Ultralytics YOLO11. OCR: EasyOCR.

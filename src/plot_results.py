@@ -22,16 +22,18 @@ import pandas as pd
 
 TASKS = {
     "detector": dict(metric="test_mAP50_95", metric2="test_mAP50", label="Test mAP@50-95",
+                     second="us_mAP50_95", second_label="OpenALPR US mAP@50-95",
                      curve_col="metrics/mAP50-95(B)", curve_label="val mAP@50-95",
                      table_cols=["name", "changed", "test_mAP50", "test_mAP50_95", "test_precision",
-                                 "test_recall", "inference_ms_per_img", "params_M", "train_minutes"]),
+                                 "test_recall", "us_mAP50", "us_mAP50_95", "train_images", "inference_ms_per_img", "params_M", "train_minutes"]),
     "classifier": dict(metric="test_acc", metric2="test_macro_f1", label="Test accuracy",
+                       second="external_acc", second_label="Other-dataset accuracy",
                        curve_col="val_acc", curve_label="val accuracy",
                        table_cols=["name", "changed", "test_acc", "test_macro_f1", "best_val_acc",
-                                   "best_epoch", "inference_ms_per_img", "params_M", "train_minutes"]),
+                                   "external_acc", "best_epoch", "inference_ms_per_img", "params_M", "train_minutes"]),
 }
 
-BASE_COLOR, RUN_COLOR, BEST_COLOR = "#9aa5b1", "#4c78a8", "#f58518"
+BASE_COLOR, RUN_COLOR, BEST_COLOR, SECOND_COLOR = "#9aa5b1", "#4c78a8", "#f58518", "#b7d3ea"
 
 
 def _safe(name: str) -> str:
@@ -39,28 +41,42 @@ def _safe(name: str) -> str:
 
 
 def bar_charts(df: pd.DataFrame, task: str, cfg: dict, out: Path) -> None:
+    """One chart per tuning group: baseline vs each run. If a second test set was used
+    (OpenALPR US photos / another state dataset) its score is drawn as a lighter second bar."""
     base = df[df["group"] == "baseline"].tail(1)
+    second = cfg["second"] if cfg["second"] in df and df[cfg["second"]].notna().any() else None
     for group in [g for g in df["group"].unique() if g not in ("baseline", "-")]:
         sub = pd.concat([base, df[df["group"] == group]])
-        labels = ["baseline"] + sub["changed"].iloc[1:].tolist()
+        labels = sub["name"].tolist()
+        if group == "data_size" and "train_images" in sub and sub["train_images"].notna().all():
+            sub = sub.sort_values("train_images")
+            labels = [f"{int(n):,} imgs" + (" (baseline)" if nm == "baseline" else "")
+                      for n, nm in zip(sub["train_images"], sub["name"])]
         vals = sub[cfg["metric"]].tolist()
-        colors = [BASE_COLOR] + [RUN_COLOR] * (len(vals) - 1)
-        best = max(range(len(vals)), key=vals.__getitem__)
-        colors[best] = BEST_COLOR
+        colors = [BASE_COLOR if n == "baseline" else RUN_COLOR for n in labels]
+        colors[max(range(len(vals)), key=vals.__getitem__)] = BEST_COLOR
 
-        fig, ax = plt.subplots(figsize=(max(5, 1.4 * len(vals)), 4))
-        bars = ax.bar(range(len(vals)), vals, color=colors)
-        ax.bar_label(bars, fmt="%.3f", padding=2, fontsize=9)
-        ax.set_xticks(range(len(vals)), labels, rotation=20, ha="right", fontsize=9)
+        x = list(range(len(vals)))
+        width = 0.4 if second else 0.7
+        fig, ax = plt.subplots(figsize=(max(5, 1.5 * len(vals)), 4))
+        bars = ax.bar([i - width / 2 if second else i for i in x], vals, width, color=colors, label=cfg["label"])
+        ax.bar_label(bars, fmt="%.3f", padding=2, fontsize=8)
+        shown = list(vals)
+        if second:
+            v2 = sub[cfg["second"]].tolist()
+            b2 = ax.bar([i + width / 2 for i in x], v2, width, color=SECOND_COLOR, label=cfg["second_label"])
+            ax.bar_label(b2, fmt="%.3f", padding=2, fontsize=8)
+            shown += [v for v in v2 if pd.notna(v)]
+            ax.legend(fontsize=8, loc="lower right")
+        ax.set_xticks(x, labels, rotation=20, ha="right", fontsize=9)
         ax.set_ylabel(cfg["label"])
-        lo = min(vals)
-        ax.set_ylim(max(0, lo - 0.1 * (1 - lo) - 0.05), min(1.0, max(vals) + 0.05))
+        lo = min(shown)
+        ax.set_ylim(max(0, lo - 0.1 * (1 - lo) - 0.05), min(1.0, max(shown) + 0.06))
         ax.set_title(f"{task.capitalize()}: {group.replace('_', ' ')}")
         ax.spines[["top", "right"]].set_visible(False)
         fig.tight_layout()
         fig.savefig(out / f"{task}_{_safe(group)}.png", dpi=160)
         plt.close(fig)
-
 
 def curve_charts(df: pd.DataFrame, task: str, cfg: dict, curves_dir: Path, out: Path) -> None:
     if not curves_dir.exists():

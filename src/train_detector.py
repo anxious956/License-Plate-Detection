@@ -38,10 +38,17 @@ DEFAULTS = dict(
 def run_experiment(name: str, data: str, params: dict, project: str = "runs/detect",
                    results_csv: str = "results/detector_experiments.csv",
                    group: str = "-", changed: str = "-", device=None, workers: int = 8,
-                   plots: bool = True, amp: bool = True) -> dict:
+                   plots: bool = True, amp: bool = True, extra_test: str | None = None) -> dict:
+    """Train one detector and score it on the test split.
+
+    `params` may contain `data` to train on a different dataset than the default
+    (used by the data-size experiment); it must share the same val/test images.
+    `extra_test` is an optional second test set (e.g. the 222 OpenALPR US photos).
+    """
     from ultralytics import YOLO  # imported here so --help works without it
 
     p = {**DEFAULTS, **params}
+    data = p.pop("data", None) or data
     if p["augment"] not in AUGMENT_PRESETS:
         raise ValueError(f"augment must be one of {list(AUGMENT_PRESETS)}")
 
@@ -64,9 +71,17 @@ def run_experiment(name: str, data: str, params: dict, project: str = "runs/dete
     m = best_model.val(data=data, split="test", imgsz=p["imgsz"], batch=p["batch"],
                        device=device, plots=plots, project=project, name=f"{name}_test",
                        exist_ok=True, verbose=False)
+    extra = {}
+    if extra_test:  # a dataset the model never saw any part of (different source)
+        u = best_model.val(data=extra_test, split="test", imgsz=p["imgsz"], batch=p["batch"],
+                           device=device, plots=plots, project=project, name=f"{name}_us_test",
+                           exist_ok=True, verbose=False)
+        extra = {"us_mAP50": round(float(u.box.map50), 4), "us_mAP50_95": round(float(u.box.map), 4),
+                 "us_recall": round(float(u.box.mr), 4)}
 
     row = {
         "name": name, "group": group, "changed": changed,
+        "train_images": _count_train_images(data),
         "model": p["model"], "epochs": p["epochs"], "imgsz": p["imgsz"], "batch": p["batch"],
         "lr0": p["lr0"], "optimizer": p["optimizer"], "augment": p["augment"],
         "best_epoch": _best_epoch(save_dir),
@@ -74,6 +89,7 @@ def run_experiment(name: str, data: str, params: dict, project: str = "runs/dete
         "test_mAP50_95": round(float(m.box.map), 4),
         "test_precision": round(float(m.box.mp), 4),
         "test_recall": round(float(m.box.mr), 4),
+        **extra,
         "inference_ms_per_img": round(float(m.speed["inference"]), 2),
         "params_M": round(sum(x.numel() for x in best_model.model.parameters()) / 1e6, 2),
         "train_minutes": round(train_min, 1),
@@ -87,6 +103,16 @@ def run_experiment(name: str, data: str, params: dict, project: str = "runs/dete
         shutil.copy2(save_dir / "results.csv", curves_dir / f"{_safe(name)}.csv")
     print(json.dumps(row, indent=2))
     return row
+
+
+def _count_train_images(data_yaml: str):
+    import yaml
+    try:
+        cfg = yaml.safe_load(Path(data_yaml).read_text())
+        root = Path(cfg.get("path", Path(data_yaml).parent))
+        return sum(1 for _ in (root / cfg["train"]).iterdir())
+    except Exception:
+        return None
 
 
 def _best_epoch(save_dir: Path):
@@ -123,11 +149,13 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--no-plots", action="store_true")
     ap.add_argument("--no-amp", action="store_true")
+    ap.add_argument("--extra-test", help="data.yaml of a second test set, e.g. data/openalpr_us/data.yaml")
     a = ap.parse_args()
 
     params = {k: getattr(a, k) for k in DEFAULTS}
     run_experiment(a.name, a.data, params, project=a.project, results_csv=a.results_csv,
-                   device=a.device, workers=a.workers, plots=not a.no_plots, amp=not a.no_amp)
+                   device=a.device, workers=a.workers, plots=not a.no_plots, amp=not a.no_amp,
+                   extra_test=a.extra_test)
 
 
 if __name__ == "__main__":
