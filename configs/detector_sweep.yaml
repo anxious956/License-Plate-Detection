@@ -62,6 +62,16 @@ groups:
     runs:
       - {name: from_scratch, model: yolo11n.yaml, epochs: 40, patience: 15}
 
+  # Re-run of data_size without early stopping. Every run dips in val mAP while the warm-up
+  # pushes the LR up to lr0 (epochs ~2-5) and then recovers. With 500/2,000 images, patience=8
+  # stopped train_500 / train_2000 at epoch 2 / 1, before the recovery, which is not a fair
+  # comparison. Run with: --only data_size_fair
+  data_size_fair:
+    manual: true
+    runs:
+      - {name: train_500_full20, data: data/lp_500/data.yaml, patience: 0}
+      - {name: train_2000_full20, data: data/lp_2000/data.yaml, patience: 0}
+
   # The 25,500-image point of the data-size curve (~2-3 h by itself). Run with: --only data_size_full
   data_size_full:
     manual: true
