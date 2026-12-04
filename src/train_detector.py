@@ -52,18 +52,32 @@ def run_experiment(name: str, data: str, params: dict, project: str = "runs/dete
     if p["augment"] not in AUGMENT_PRESETS:
         raise ValueError(f"augment must be one of {list(AUGMENT_PRESETS)}")
 
-    model = YOLO(p["model"])  # *.pt = COCO-pretrained, *.yaml = random init (from scratch)
     t0 = time.time()
-    model.train(
-        data=data, epochs=p["epochs"], imgsz=p["imgsz"], batch=p["batch"],
-        lr0=p["lr0"], optimizer=p["optimizer"],  # explicit optimizer, otherwise "auto" ignores lr0
-        patience=p["patience"], seed=p["seed"], deterministic=True,
-        project=project, name=name, exist_ok=True, device=device, workers=workers,
-        plots=plots, amp=amp, verbose=False,
-        **AUGMENT_PRESETS[p["augment"]],
-    )
-    train_min = (time.time() - t0) / 60
-    save_dir = Path(model.trainer.save_dir)
+    save_dir = Path(project) / name
+    last = save_dir / "weights" / "last.pt"
+    resumed = False
+    if last.exists():
+        # A previous attempt was cut off (e.g. Colab disconnected): continue from the last epoch
+        # instead of starting over. Ultralytics restores all original settings from the checkpoint.
+        print(f"[{name}] found {last}, resuming the interrupted training", flush=True)
+        try:
+            YOLO(str(last)).train(resume=True, workers=workers)
+            resumed = True
+        except AssertionError as ex:  # "training ... is finished, nothing to resume"
+            print(f"[{name}] nothing to resume ({ex}); evaluating the saved weights", flush=True)
+            resumed = True
+    if not resumed:
+        model = YOLO(p["model"])  # *.pt = COCO-pretrained, *.yaml = random init (from scratch)
+        model.train(
+            data=data, epochs=p["epochs"], imgsz=p["imgsz"], batch=p["batch"],
+            lr0=p["lr0"], optimizer=p["optimizer"],  # explicit optimizer, otherwise "auto" ignores lr0
+            patience=p["patience"], seed=p["seed"], deterministic=True,
+            project=project, name=name, exist_ok=True, device=device, workers=workers,
+            plots=plots, amp=amp, verbose=False,
+            **AUGMENT_PRESETS[p["augment"]],
+        )
+        save_dir = Path(model.trainer.save_dir)
+    train_min = (time.time() - t0) / 60  # only the part trained in this session when resumed
     best = save_dir / "weights" / "best.pt"
 
     # Final numbers come from the TEST split, which training never saw.
@@ -92,7 +106,7 @@ def run_experiment(name: str, data: str, params: dict, project: str = "runs/dete
         **extra,
         "inference_ms_per_img": round(float(m.speed["inference"]), 2),
         "params_M": round(sum(x.numel() for x in best_model.model.parameters()) / 1e6, 2),
-        "train_minutes": round(train_min, 1),
+        "train_minutes": round(train_min, 1), "resumed": resumed,
         "run_dir": str(save_dir),
     }
     append_row(results_csv, row)

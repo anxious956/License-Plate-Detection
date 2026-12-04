@@ -1,35 +1,41 @@
 # Detector hyperparameter sweep (one setting changed at a time from `base`).
 #
 # Data: Kaggle "fareselmenshawii/large-license-plate-dataset" (25,500 train / 1,000 val / 400 test).
-# To keep the sweep affordable on Colab, every run trains on the same random 5,000-image
-# subset (data/lp_5k, passed with --data). All runs are scored on the same 400 test images,
-# plus the 222 OpenALPR US photos when --extra-test is given.
+# Every run trains on the same random 5,000-image subset (data/lp_5k, passed with --data) and is
+# scored on the same 400 test images, plus the 222 OpenALPR US photos when --extra-test is given.
 #
-# Rough cost on a Colab T4: yolo11n, 5k images, 30 epochs ≈ 30-40 min per run.
-# An L4 or A100 runtime is 2-4x faster.
+# Sized to finish overnight: the whole sweep is roughly 5-6 h on an L4 and about 3-4 h on an A100
+# (a T4 needs about twice the L4 time). Pretrained YOLO converges quickly on one class, so 20 epochs
+# is enough to compare settings. The final model trains longer on all 25,500 images.
 
 base:
   model: yolo11n.pt     # COCO-pretrained YOLO11 nano
-  epochs: 30
+  epochs: 20
   imgsz: 640
   batch: 16
   lr0: 0.01
   optimizer: SGD
   augment: default
-  patience: 10
+  patience: 8
   seed: 42
 
 groups:
-  # How much does more training data help? (same val/test images for all three)
+  # How much does more training data help? (same val/test images for all of them)
   data_size:
     runs:
       - {name: train_500, data: data/lp_500/data.yaml}
-      - {name: train_25k_full, data: data/lp_full/data.yaml}
+      - {name: train_2000, data: data/lp_2000/data.yaml}
 
   # Does a bigger network help, and what does it cost in speed?
   model_size:
     param: model
     values: [yolo11n.pt, yolo11s.pt, yolo11m.pt]
+
+  # Newer architecture: YOLO26 (Sept 2025) is NMS-free and adds small-object label assignment (STAL).
+  # Same sizes as YOLO11 n/s, so the comparison is fair. Needs a recent `ultralytics` (Colab installs the latest).
+  yolo_version:
+    param: model
+    values: [yolo26n.pt, yolo26s.pt]
 
   # Plates are small objects: does a higher input resolution help?
   image_size:
@@ -54,11 +60,17 @@ groups:
   # Transfer learning vs training from random weights
   pretraining:
     runs:
-      - {name: from_scratch, model: yolo11n.yaml, epochs: 60, patience: 20}
+      - {name: from_scratch, model: yolo11n.yaml, epochs: 40, patience: 15}
+
+  # The 25,500-image point of the data-size curve (~2-3 h by itself). Run with: --only data_size_full
+  data_size_full:
+    manual: true
+    runs:
+      - {name: train_25k_full, data: data/lp_full/data.yaml}
 
   # Fill in after looking at the results above: combine the best settings, use ALL
   # 25,500 training images, and train longer. Run with: --only final
   final:
-    manual: true          # skipped by a normal sweep
+    manual: true
     runs:
-      - {name: final_tuned, data: data/lp_full/data.yaml, model: yolo11s.pt, imgsz: 832, augment: heavy, epochs: 60, patience: 15}
+      - {name: final_tuned, data: data/lp_full/data.yaml, model: yolo11s.pt, imgsz: 832, augment: heavy, epochs: 50, patience: 12}

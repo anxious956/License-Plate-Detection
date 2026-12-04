@@ -30,6 +30,7 @@ so a disconnect loses nothing.
 
 | Notebook | |
 |---|---|
+| [00 · Overnight: both sweeps in one session](notebooks/00_overnight_all.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/00_overnight_all.ipynb) |
 | [01 · Plate detector (YOLO11)](notebooks/01_plate_detector_yolo.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/01_plate_detector_yolo.ipynb) |
 | [02 · State classifier](notebooks/02_state_classifier.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/02_state_classifier.ipynb) |
 | [03 · End-to-end demo](notebooks/03_pipeline_demo.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/03_pipeline_demo.ipynb) |
