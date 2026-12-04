@@ -24,9 +24,19 @@ Each model also gets a **second test set from a different source** that it never
 
 ## Run it on Google Colab
 
-Open the notebooks in this order. Each one clones this repo, downloads its dataset with
-`kagglehub`, and saves runs and results to Google Drive (`MyDrive/License-Plate-Detection/`),
-so a disconnect loses nothing.
+Open the notebooks in this order. Each one clones this repo, unzips its datasets, and saves runs
+and results to Google Drive (`MyDrive/License-Plate-Detection/`), so a disconnect loses nothing.
+
+Kaggle refuses dataset downloads from Colab's servers. So first download the zips on a PC
+(`curl -L -o <owner>__<name>.zip https://www.kaggle.com/api/v1/datasets/download/<owner>/<name>`)
+and upload them to `MyDrive/License-Plate-Detection/kaggle_zips/`:
+
+- `fareselmenshawii__large-license-plate-dataset.zip`
+- `gpiosenka__us-license-plates-image-classification.zip`
+- `tolgadincer__us-license-plates.zip`
+
+The tolgadincer zip used here was re-encoded so the longest side is at most 1024 px. It is
+only a test set, and this cuts it from 3 GB to 0.5 GB.
 
 | Notebook | |
 |---|---|
