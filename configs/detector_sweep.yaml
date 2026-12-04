@@ -1,0 +1,52 @@
+# Detector hyperparameter sweep (one setting changed at a time from `base`).
+# ~13 runs. With yolo11n at 50 epochs on the 433-image Kaggle set, each run is a
+# few minutes on a Colab T4; the yolo11m and imgsz=832 runs take longer.
+
+base:
+  model: yolo11n.pt     # COCO-pretrained YOLO11 nano
+  epochs: 50
+  imgsz: 640
+  batch: 16
+  lr0: 0.01
+  optimizer: SGD
+  augment: default
+  patience: 20
+  seed: 42
+
+groups:
+  # Does a bigger network help, and what does it cost in speed?
+  model_size:
+    param: model
+    values: [yolo11n.pt, yolo11s.pt, yolo11m.pt]
+
+  # Plates are small objects: does a higher input resolution help?
+  image_size:
+    param: imgsz
+    values: [416, 640, 832]
+
+  # Learning rate (SGD)
+  learning_rate:
+    param: lr0
+    values: [0.001, 0.005, 0.01, 0.02]
+
+  # Optimizer (AdamW wants a smaller learning rate)
+  optimizer:
+    runs:
+      - {name: optimizer=AdamW, optimizer: AdamW, lr0: 0.001}
+
+  # Data augmentation strength
+  augmentation:
+    param: augment
+    values: [none, default, heavy]
+
+  # Transfer learning vs training from random weights
+  pretraining:
+    runs:
+      - {name: from_scratch, model: yolo11n.yaml, epochs: 100}
+
+  # Fill in after looking at the results above: combine the best settings
+  # and train longer. Then run: python src/tune_detector.py ... --only final
+  final:
+    manual: true          # skipped by a normal sweep; run it with --only final
+    runs:
+      - {name: final_tuned, model: yolo11s.pt, imgsz: 832, lr0: 0.01, augment: heavy, epochs: 100, patience: 30}

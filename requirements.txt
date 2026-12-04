@@ -1,0 +1,12 @@
+# PyTorch + torchvision are preinstalled on Colab. Locally, install the CUDA build first:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+ultralytics>=8.3.0
+kagglehub>=0.3.0
+easyocr>=1.7.0
+opencv-python
+pandas
+matplotlib
+seaborn
+scikit-learn
+pyyaml
+tabulate
