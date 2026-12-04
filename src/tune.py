@@ -14,8 +14,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import time
+import traceback
+from pathlib import Path
 
-from sweep_utils import done_names, load_sweep
+from sweep_utils import append_row, done_names, load_sweep
 
 
 def main() -> None:
@@ -49,22 +52,62 @@ def main() -> None:
     if a.list:
         return
 
+    # One failing experiment must not end an unattended overnight sweep: log it, move on.
+    failed = []
+    t_start = time.time()
     for e in experiments:
         if e["name"] in finished:
             continue
         params = dict(e["params"])
         if a.epochs:
             params["epochs"] = a.epochs
-        print(f"\n===== {e['name']}  ({e['changed']}) =====")
-        common = dict(results_csv=results_csv, group=e["group"], changed=e["changed"],
-                      workers=a.workers, extra_test=a.extra_test)
-        if a.task == "detector":
-            from train_detector import run_experiment
-            run_experiment(e["name"], a.data, params, project=a.project or "runs/detect",
-                           device=a.device, **common)
-        else:
-            from train_classifier import run_experiment
-            run_experiment(e["name"], a.data, params, out_dir=a.project or "runs/classify", **common)
+        print(f"\n===== {e['name']}  ({e['changed']})  [{time.strftime('%H:%M')}, "
+              f"{(time.time() - t_start) / 3600:.1f} h into the sweep] =====", flush=True)
+        for attempt in (1, 2):
+            try:
+                _run(a, e, params, results_csv)
+                break
+            except Exception as ex:  # noqa: BLE001
+                oom = "out of memory" in str(ex).lower()
+                traceback.print_exc()
+                if oom and attempt == 1 and params.get("batch", 16) > 4:
+                    params["batch"] = params.get("batch", 16) // 2
+                    print(f"!!! {e['name']}: GPU out of memory, retrying with batch={params['batch']}", flush=True)
+                    _free_gpu()
+                    continue
+                failed.append(e["name"])
+                append_row(Path(results_csv).with_name(f"{a.task}_failures.csv"),
+                           {"name": e["name"], "time": time.strftime("%Y-%m-%d %H:%M"), "error": repr(ex)[:500]})
+                print(f"!!! {e['name']} FAILED, continuing with the next experiment", flush=True)
+                _free_gpu()
+                break
+
+    print(f"\nSweep finished in {(time.time() - t_start) / 3600:.1f} h.", flush=True)
+    if failed:
+        print(f"Failed experiments ({len(failed)}): {failed}  (details in {a.task}_failures.csv; "
+              f"re-running this command retries them)")
+
+
+def _run(a, e, params, results_csv):
+    common = dict(results_csv=results_csv, group=e["group"], changed=e["changed"],
+                  workers=a.workers, extra_test=a.extra_test)
+    if a.task == "detector":
+        from train_detector import run_experiment
+        run_experiment(e["name"], a.data, params, project=a.project or "runs/detect",
+                       device=a.device, **common)
+    else:
+        from train_classifier import run_experiment
+        run_experiment(e["name"], a.data, params, out_dir=a.project or "runs/classify", **common)
+
+
+def _free_gpu():
+    import gc
+    gc.collect()
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 if __name__ == "__main__":
