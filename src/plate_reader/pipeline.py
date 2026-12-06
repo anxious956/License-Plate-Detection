@@ -14,6 +14,7 @@ Usage (after `pip install`, or `python src/pipeline.py` from a clone):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -28,10 +29,20 @@ VID_EXTS = {".mp4", ".avi", ".mov", ".mkv"}
 
 # The trained models are attached to the GitHub release, so a pip install does not need a clone.
 RELEASE = "https://github.com/anxious956/License-Plate-Detection/releases/download/v1.0.0/"
-WEIGHTS = {  # name -> (file in a clone of the repo, approximate size)
-    "detector": (Path("models/plate_detector.pt"), "20 MB"),
-    "classifier": (Path("models/state_classifier.pt"), "45 MB"),
+WEIGHTS = {  # name -> (file in a clone of the repo, approximate size, SHA-256 of the release copy)
+    "detector": (Path("models/plate_detector.pt"), "20 MB",
+                 "6510225747c4fca34bb1e21560cc985cd806f43ef3f1857afe1a63757b883772"),
+    "classifier": (Path("models/state_classifier.pt"), "45 MB",
+                   "477fbcb6953a7d65f626c227993ece798503519e38a5c4134a8c04e282273a88"),
 }
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def weights_path(which: str, path: str | Path | None = None) -> Path:
@@ -39,7 +50,7 @@ def weights_path(which: str, path: str | Path | None = None) -> Path:
     the repo, else a copy downloaded once from the GitHub release into ~/.cache/plate_reader/."""
     if path is not None:
         return Path(path)
-    local, size = WEIGHTS[which]
+    local, size, sha256 = WEIGHTS[which]
     if local.exists():
         return local
     cache = Path(os.environ.get("PLATE_READER_CACHE", Path.home() / ".cache" / "plate_reader"))
@@ -55,6 +66,10 @@ def weights_path(which: str, path: str | Path | None = None) -> Path:
             tmp.unlink(missing_ok=True)
             raise RuntimeError(f"could not download the {which} from {url} ({e}). Download it by hand "
                                f"and pass its path instead.") from e
+        if _sha256(tmp) != sha256:  # a cut-off or altered download: never load it
+            tmp.unlink(missing_ok=True)
+            raise RuntimeError(f"the {which} downloaded from {url} is damaged (checksum mismatch). Run "
+                               f"again to retry, or download it by hand and pass its path instead.")
         tmp.replace(target)
     return target
 

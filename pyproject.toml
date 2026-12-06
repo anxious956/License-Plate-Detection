@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "us-plate-reader"
-version = "1.0.1"
+version = "1.0.2"
 description = "Find US license plates in photos and video (YOLO26), name the issuing state and read the plate text"
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"  # fast-plate-ocr needs 3.10
 keywords = ["license plate", "ALPR", "ANPR", "YOLO", "object detection", "OCR", "US states"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -17,6 +17,10 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Image Recognition",
 ]
 # ultralytics brings torch, torchvision, opencv-python and numpy
@@ -28,6 +32,8 @@ ocr = ["fast-plate-ocr[onnx]>=1.1.0"]
 easyocr = ["easyocr>=1.7.0"]
 # training, sweeps and charts (scripts in src/, run from a clone)
 train = ["kagglehub>=0.3.0", "pandas", "matplotlib", "seaborn", "scikit-learn", "pyyaml", "tabulate"]
+# the test suite (tests/), run by .github/workflows/test.yml
+test = ["pytest>=8"]
 
 [project.scripts]
 plate-reader = "plate_reader.pipeline:main"
@@ -41,3 +47,6 @@ Results = "https://github.com/anxious956/License-Plate-Detection/blob/main/resul
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["plate_reader*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
