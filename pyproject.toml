@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "us-plate-reader"
-version = "1.1.0"
+version = "1.2.0"
 description = "Find US license plates in photos and video (YOLO26), name the issuing state and read the plate text"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -23,15 +23,18 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Image Recognition",
 ]
-# ultralytics brings torch, torchvision, opencv-python and numpy
-dependencies = ["ultralytics>=8.3.197"]
+# the models run with onnxruntime: no PyTorch needed to use the package
+dependencies = ["numpy", "opencv-python-headless", "onnxruntime>=1.17"]
 
 [project.optional-dependencies]
 # plate text: fast-plate-ocr (default engine) and EasyOCR (for comparison)
 ocr = ["fast-plate-ocr[onnx]>=1.1.0"]
 easyocr = ["easyocr>=1.7.0"]
+# PyTorch checkpoints (.pt), e.g. ones you trained yourself: Ultralytics brings torch and torchvision
+torch = ["ultralytics>=8.3.197"]
 # training, sweeps and charts (scripts in src/, run from a clone)
-train = ["kagglehub>=0.3.0", "pandas", "matplotlib", "seaborn", "scikit-learn", "pyyaml", "tabulate"]
+train = ["ultralytics>=8.3.197", "onnx", "onnxslim", "kagglehub>=0.3.0", "pandas", "matplotlib", "seaborn",
+         "scikit-learn", "pyyaml", "tabulate"]
 # the test suite (tests/), run by .github/workflows/test.yml
 test = ["pytest>=8"]
 

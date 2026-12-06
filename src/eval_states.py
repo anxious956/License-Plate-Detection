@@ -22,7 +22,7 @@ from pathlib import Path
 import pandas as pd
 
 from eval_ocr import iou, load_openalpr
-from plate_reader.pipeline import STATE_MIN_CONF, StateClassifier, load_detector, read_plates
+from plate_reader.pipeline import STATE_MIN_CONF, load_classifier, load_detector, read_plates
 
 
 def main() -> None:
@@ -55,7 +55,7 @@ def main() -> None:
     rows = []
     for k, ckpt in enumerate(a.classifiers):
         name = a.names[k] if a.names and k < len(a.names) else Path(ckpt).parent.name or Path(ckpt).stem
-        clf = StateClassifier(ckpt)
+        clf = load_classifier(ckpt)
         right = collections.Counter()
         total = collections.Counter(it["evidence"] for it in found)
         top3 = answered = answered_right = 0
