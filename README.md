@@ -12,8 +12,9 @@ plate-reader --help                          # every option
 
 The trained models (detector 20 MB, state classifier 45 MB) download on first use. Annotated images
 and a `detections.json` with every plate's box, confidence, state and text go to `results/demo/`.
-Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps. The package is `us-plate-reader` on
-PyPI; the command is `plate-reader` and the import `plate_reader`. The latest code straight from GitHub:
+Needs Python 3.10 or newer. Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps. The
+package is `us-plate-reader` on PyPI; the command is `plate-reader` and the import `plate_reader`. The
+latest code straight from GitHub:
 `pip install "us-plate-reader[ocr] @ git+https://github.com/anxious956/License-Plate-Detection"`.
 
 In Python:
@@ -183,6 +184,7 @@ src/
   plot_results.py            charts + summary.md
   eval_ocr.py                plate-reading accuracy of the whole pipeline on OpenALPR US
   eval_states.py             state accuracy on plates cut from real car photos (OpenALPR US)
+tests/      package tests, run on Windows, macOS and Linux for every PR
 results/    experiment CSVs, curves, figures (committed)
 models/     final weights (small ones committed)
 docs/       presentation outline
