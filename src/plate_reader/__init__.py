@@ -5,8 +5,11 @@
     for plate in read_plates(frame_bgr, detector):
         x1, y1, x2, y2 = plate["box"]
         crop = plate["crop"]
+
+help(plate_reader.read_plates) (or any name in __all__) describes one function; `plate-reader --help`
+lists the command-line options.
 """
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 __all__ = ["PlateOCR", "StateClassifier", "detector_path", "draw", "load_classifier", "load_detector",
            "read_plates", "weights_path"]
 
@@ -18,3 +21,8 @@ def __getattr__(name):
         from . import pipeline
         return getattr(pipeline, name)
     raise AttributeError(f"module 'plate_reader' has no attribute {name!r}")
+
+
+def __dir__():
+    # so dir(plate_reader) and help(plate_reader) list the lazily loaded names too
+    return sorted(set(globals()) | set(__all__))

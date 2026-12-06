@@ -60,6 +60,7 @@ def weights_path(which: str, path: str | Path | None = None) -> Path:
 
 
 def detector_path(path: str | Path | None = None) -> Path:
+    """Where the detector weights are (downloaded once if needed); same as weights_path("detector", path)."""
     return weights_path("detector", path)
 
 
@@ -185,6 +186,8 @@ def read_plates(frame: np.ndarray, detector, conf: float = 0.25, pad: float = 0.
 
 
 def draw(frame: np.ndarray, plates: list[dict]) -> np.ndarray:
+    """A copy of the frame with a green box and a "TEXT STATE confidence" label on every plate
+    returned by read_plates()."""
     img = frame.copy()
     for p in plates:
         x1, y1, x2, y2 = p["box"]
@@ -197,7 +200,11 @@ def draw(frame: np.ndarray, plates: list[dict]) -> np.ndarray:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    from . import __version__
+
+    ap = argparse.ArgumentParser(prog="plate-reader", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     ap.add_argument("--detector", help="trained YOLO weights; default: models/plate_detector.pt if it "
                     "exists, else the release copy (downloaded once)")
     ap.add_argument("--state", action="store_true", help="name the US state (downloads the classifier once)")
@@ -207,9 +214,14 @@ def main() -> None:
                     help="fast = fast-plate-ocr, trained on plates (default); easyocr = general-purpose EasyOCR")
     ap.add_argument("--ocr-model", default=FAST_OCR_MODEL, help="fast-plate-ocr model name")
     ap.add_argument("--source", required=True, help="image, folder of images, video file, or webcam index")
-    ap.add_argument("--out", default="results/demo", type=Path)
-    ap.add_argument("--conf", type=float, default=0.25)
-    ap.add_argument("--save-crops", action="store_true")
+    ap.add_argument("--out", default="results/demo", type=Path,
+                    help="folder for the annotated images (or annotated.mp4) and detections.json; "
+                    "default: results/demo")
+    ap.add_argument("--conf", type=float, default=0.25,
+                    help="lowest detector confidence (0-1) to count as a plate; lower finds more plates "
+                    "but also more false ones; default: 0.25")
+    ap.add_argument("--save-crops", action="store_true",
+                    help="also save every cropped plate as its own image in --out")
     a = ap.parse_args()
     if not a.source.isdigit() and not Path(a.source).exists():
         ap.error(f"--source {a.source} does not exist: give an image, a folder of images, a video file, "
