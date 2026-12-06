@@ -5,13 +5,14 @@ Using computer vision to detect US license plates on vehicles. Built as an ECE 4
 ## Quick start
 
 ```bash
-pip install "plate-reader[ocr] @ git+https://github.com/anxious956/License-Plate-Detection"
+pip install "plate-reader[ocr]"
 plate-reader --state --ocr --source car.jpg  # or a folder of photos, a video file, or 0 for a webcam
 ```
 
 The trained models (detector 20 MB, state classifier 45 MB) download on first use. Annotated images
 and a `detections.json` with every plate's box, confidence, state and text go to `results/demo/`.
-Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps.
+Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps. The latest code straight from GitHub:
+`pip install "plate-reader[ocr] @ git+https://github.com/anxious956/License-Plate-Detection"`.
 
 In Python:
 
@@ -72,10 +73,10 @@ and upload them to `MyDrive/License-Plate-Detection/kaggle_zips/`:
 
 | Notebook | |
 |---|---|
-| [Overnight v2: both sweeps in one session](notebooks/overnight_v2.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/overnight_v2.ipynb) |
-| [01 · Plate detector (YOLO11)](notebooks/01_plate_detector_yolo.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/01_plate_detector_yolo.ipynb) |
-| [02 · State classifier](notebooks/02_state_classifier.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/02_state_classifier.ipynb) |
-| [03 · End-to-end demo](notebooks/03_pipeline_demo.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/03_pipeline_demo.ipynb) |
+| [Overnight v2: both sweeps in one session](https://github.com/anxious956/License-Plate-Detection/blob/main/notebooks/overnight_v2.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/overnight_v2.ipynb) |
+| [01 · Plate detector (YOLO11)](https://github.com/anxious956/License-Plate-Detection/blob/main/notebooks/01_plate_detector_yolo.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/01_plate_detector_yolo.ipynb) |
+| [02 · State classifier](https://github.com/anxious956/License-Plate-Detection/blob/main/notebooks/02_state_classifier.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/02_state_classifier.ipynb) |
+| [03 · End-to-end demo](https://github.com/anxious956/License-Plate-Detection/blob/main/notebooks/03_pipeline_demo.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anxious956/License-Plate-Detection/blob/main/notebooks/03_pipeline_demo.ipynb) |
 
 Set **Runtime → Change runtime type → GPU** first.
 
@@ -84,7 +85,7 @@ Set **Runtime → Change runtime type → GPU** first.
 Each sweep changes one setting from a baseline at a time, so every chart compares a
 single factor. All runs are scored on a held-out **test** split that training never sees.
 
-- **Detector** ([configs/detector_sweep.yaml](configs/detector_sweep.yaml)):
+- **Detector** ([configs/detector_sweep.yaml](https://github.com/anxious956/License-Plate-Detection/blob/main/configs/detector_sweep.yaml)):
   - Training-set size: 500 vs 5,000 vs 25,500 images.
   - Model size: n/s/m.
   - Input size: 416/640/832.
@@ -93,7 +94,7 @@ single factor. All runs are scored on a held-out **test** split that training ne
   - Pretrained vs from scratch.
   - Each sweep run trains on the same 5,000-image subset to fit Colab time.
   - Metrics: mAP@50, mAP@50-95, precision, recall, OpenALPR US mAP, ms/image.
-- **Classifier** ([configs/classifier_sweep.yaml](configs/classifier_sweep.yaml)):
+- **Classifier** ([configs/classifier_sweep.yaml](https://github.com/anxious956/License-Plate-Detection/blob/main/configs/classifier_sweep.yaml)):
   - Architecture, learning rate, batch size.
   - Augmentation, label smoothing.
   - Frozen backbone vs fine-tune vs from scratch.
@@ -111,7 +112,7 @@ are clean, close-up plate photos. On plates our detector cuts out of real car ph
 state name. It answered "Rhode Island" for most of them.
 
 `src/eval_states.py` measures this on the OpenALPR US photos. Their labels have no state, so
-[results/openalpr_us_states.csv](results/openalpr_us_states.csv) adds one for 180 of the 222 photos,
+[results/openalpr_us_states.csv](https://github.com/anxious956/License-Plate-Detection/blob/main/results/openalpr_us_states.csv) adds one for 180 of the 222 photos,
 read off each plate: `name` when the state name is readable, `design` when only the plate design
 shows it (42 plates were too unclear to label).
 
@@ -149,7 +150,7 @@ The OCR is used off the shelf, not trained here. `src/eval_ocr.py` scores the wh
 The detector finds 217 of the 222 plates. Most remaining OCR errors are look-alike characters
 (0/O, 1/I, 8/B, W/M). fast-plate-ocr does not document its training data, so it may have seen some
 of these photos; its own US validation score (94.6%) is higher than ours, which suggests it did not
-memorise them. Results: [results/ocr_eval.csv](results/ocr_eval.csv).
+memorise them. Results: [results/ocr_eval.csv](https://github.com/anxious956/License-Plate-Detection/blob/main/results/ocr_eval.csv).
 
 ```bash
 git clone --depth 1 https://github.com/openalpr/benchmarks
@@ -158,11 +159,11 @@ python src/eval_ocr.py --detector models/plate_detector.pt --openalpr benchmarks
 
 ## Literature review
 
-[reports/License plate detection OCR literature.md](reports/License%20plate%20detection%20OCR%20literature.md)
+[reports/License plate detection OCR literature.md](https://github.com/anxious956/License-Plate-Detection/blob/main/reports/License%20plate%20detection%20OCR%20literature.md)
 covers about 25 sources on plate detection, plate OCR, ALPR datasets and leakage, and US state identification.
 For each one it notes the problem, method, data, key results and what it means for this project. It also has a
 table of published baselines to compare against and a linked reference list. The raw research notes are in
-[research_notes/](research_notes/).
+[research_notes/](https://github.com/anxious956/License-Plate-Detection/tree/main/research_notes).
 
 ## Repository layout
 
@@ -219,7 +220,7 @@ state laws). Only process footage you are allowed to, and keep plate logs no lon
 
 ## License
 
-[GNU AGPL-3.0](LICENSE). The detector is built on Ultralytics YOLO, which is AGPL-3.0, and Ultralytics
+[GNU AGPL-3.0](https://github.com/anxious956/License-Plate-Detection/blob/main/LICENSE). The detector is built on Ultralytics YOLO, which is AGPL-3.0, and Ultralytics
 applies that license to the models trained with it too. In short: you may use, change and share this
 code and the weights, but if you ship them in a product or run them behind a web service, you must
 publish your source code under the same license. For closed-source use, Ultralytics sells an

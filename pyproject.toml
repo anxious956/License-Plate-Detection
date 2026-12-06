@@ -5,13 +5,17 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "plate-reader"
 version = "1.0.0"
-description = "Find US license plates in photos and video (YOLO26), name the issuing state (CNN) and read the plate text (OCR)"
+description = "Find US license plates in photos and video (YOLO26), name the issuing state and read the plate text"
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
-keywords = ["license plate", "ALPR", "ANPR", "YOLO", "object detection", "OCR"]
+keywords = ["license plate", "ALPR", "ANPR", "YOLO", "object detection", "OCR", "US states"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Image Recognition",
 ]
@@ -30,6 +34,9 @@ plate-reader = "plate_reader.pipeline:main"
 
 [project.urls]
 Homepage = "https://github.com/anxious956/License-Plate-Detection"
+Source = "https://github.com/anxious956/License-Plate-Detection"
+Issues = "https://github.com/anxious956/License-Plate-Detection/issues"
+Results = "https://github.com/anxious956/License-Plate-Detection/blob/main/results/summary.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

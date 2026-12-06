@@ -1,0 +1,79 @@
+# Publish the plate-reader package to PyPI.
+#
+# - Publishing a GitHub release (tag vX.Y.Z, matching `version` in pyproject.toml) uploads to PyPI.
+# - Running the workflow by hand (Actions tab -> "Publish to PyPI" -> Run workflow) uploads to TestPyPI,
+#   for a dry run.
+#
+# No API token is stored anywhere: PyPI trusts this workflow through "trusted publishing" (OIDC).
+# One-time setup on pypi.org and test.pypi.org: Account -> Publishing -> add a pending publisher with
+#   project: plate-reader, owner: anxious956, repository: License-Plate-Detection,
+#   workflow: publish.yml, environment: pypi (TestPyPI: testpypi)
+#
+# Attach models/plate_detector.pt and models/state_classifier.pt to the release: the package downloads
+# them from there on first use.
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the release tag matches the package version
+        if: github.event_name == 'release'
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::release tag ${GITHUB_REF_NAME} does not match pyproject.toml version v${version}"
+            exit 1
+          fi
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  testpypi:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/plate-reader
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/plate-reader
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
