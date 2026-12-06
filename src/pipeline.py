@@ -153,6 +153,11 @@ def main() -> None:
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--save-crops", action="store_true")
     a = ap.parse_args()
+    if not a.source.isdigit() and not Path(a.source).exists():
+        ap.error(f"--source {a.source} does not exist: give an image, a folder of images, a video file, "
+                 "or a webcam index such as 0")
+    if not Path(a.detector).exists():
+        ap.error(f"--detector {a.detector} does not exist")
 
     from ultralytics import YOLO
     detector = YOLO(a.detector)
