@@ -40,21 +40,32 @@ yolo_version=yolo26s.pt                                                         
 - Improvement from tuning: **+0.0107**
 
 ```
-                           name                                                                            changed  test_acc  test_macro_f1  best_val_acc  external_acc  best_epoch  inference_ms_per_img  params_M  train_minutes
-                       baseline                                                                                  -    0.9786         0.9784        0.9643        0.8607          11                 0.182     11.21            1.4
-          architecture=resnet50                                                                      arch=resnet50    0.9786         0.9784        0.9679        0.8746          11                 0.770     23.62            3.1
-   architecture=efficientnet_b0                                                               arch=efficientnet_b0    0.9714         0.9714        0.9607        0.8335           7                 0.326      4.08            2.1
-architecture=mobilenet_v3_large                                                            arch=mobilenet_v3_large    0.9643         0.9633        0.9643        0.8159          10                 0.156      4.27            1.9
-           learning_rate=0.0001                                                                          lr=0.0001    0.9036         0.9036        0.9143        0.7301          15                 0.183     11.21            1.5
-           learning_rate=0.0003                                                                          lr=0.0003    0.9250         0.9240        0.9464        0.7767           7                 0.183     11.21            1.2
-            learning_rate=0.003                                                                           lr=0.003    0.9821         0.9820        0.9643        0.8634          10                 0.182     11.21            1.4
-                  batch_size=32                                                                           batch=32    0.9679         0.9671        0.9714        0.8609          10                 0.164     11.21            1.8
-                 batch_size=128                                                                          batch=128    0.9643         0.9637        0.9571        0.8358           9                 0.224     11.21            1.4
-              augmentation=none                                                                       augment=none    0.9786         0.9767        0.9607        0.8449           7                 0.183     11.21            1.0
-            augmentation=strong                                                                     augment=strong    0.9750         0.9751        0.9679        0.8310           8                 0.182     11.21            1.7
-            label_smoothing=0.1                                                                label_smoothing=0.1    0.9821         0.9820        0.9750        0.8707           9                 0.183     11.21            1.3
-                frozen_backbone                                                               freeze_backbone=True    0.3357         0.3276        0.4286        0.2453           7                 0.182     11.21            1.1
-                   from_scratch                                            pretrained=False, epochs=30, patience=8    0.9214         0.9192        0.9143        0.7385          26                 0.183     11.21            2.9
-                    final_tuned arch=resnet50, lr=0.001, augment=light, label_smoothing=0.1, epochs=30, patience=8    0.9893         0.9892        0.9750        0.8842          17                 0.755     23.62            5.1
-                     final_fast arch=resnet18, lr=0.001, augment=light, label_smoothing=0.1, epochs=30, patience=8    0.9786         0.9779        0.9750        0.8790          18                 0.182     11.21            2.5
+                           name                                                                                changed  test_acc  test_macro_f1  best_val_acc  external_acc  best_epoch  inference_ms_per_img  params_M  train_minutes
+                       baseline                                                                                      -    0.9786         0.9784        0.9643        0.8607          11                 0.182     11.21            1.4
+          architecture=resnet50                                                                          arch=resnet50    0.9786         0.9784        0.9679        0.8746          11                 0.770     23.62            3.1
+   architecture=efficientnet_b0                                                                   arch=efficientnet_b0    0.9714         0.9714        0.9607        0.8335           7                 0.326      4.08            2.1
+architecture=mobilenet_v3_large                                                                arch=mobilenet_v3_large    0.9643         0.9633        0.9643        0.8159          10                 0.156      4.27            1.9
+           learning_rate=0.0001                                                                              lr=0.0001    0.9036         0.9036        0.9143        0.7301          15                 0.183     11.21            1.5
+           learning_rate=0.0003                                                                              lr=0.0003    0.9250         0.9240        0.9464        0.7767           7                 0.183     11.21            1.2
+            learning_rate=0.003                                                                               lr=0.003    0.9821         0.9820        0.9643        0.8634          10                 0.182     11.21            1.4
+                  batch_size=32                                                                               batch=32    0.9679         0.9671        0.9714        0.8609          10                 0.164     11.21            1.8
+                 batch_size=128                                                                              batch=128    0.9643         0.9637        0.9571        0.8358           9                 0.224     11.21            1.4
+              augmentation=none                                                                           augment=none    0.9786         0.9767        0.9607        0.8449           7                 0.183     11.21            1.0
+            augmentation=strong                                                                         augment=strong    0.9750         0.9751        0.9679        0.8310           8                 0.182     11.21            1.7
+            label_smoothing=0.1                                                                    label_smoothing=0.1    0.9821         0.9820        0.9750        0.8707           9                 0.183     11.21            1.3
+                frozen_backbone                                                                   freeze_backbone=True    0.3357         0.3276        0.4286        0.2453           7                 0.182     11.21            1.1
+                   from_scratch                                                pretrained=False, epochs=30, patience=8    0.9214         0.9192        0.9143        0.7385          26                 0.183     11.21            2.9
+                    final_tuned     arch=resnet50, lr=0.001, augment=light, label_smoothing=0.1, epochs=30, patience=8    0.9893         0.9892        0.9750        0.8842          17                 0.755     23.62            5.1
+                     final_fast     arch=resnet18, lr=0.001, augment=light, label_smoothing=0.1, epochs=30, patience=8    0.9786         0.9779        0.9750        0.8790          18                 0.182     11.21            2.5
+           final_fast_realistic arch=resnet18, lr=0.001, augment=realistic, label_smoothing=0.1, epochs=30, patience=8    0.9571         0.9554        0.9679        0.8061          22                 0.605     11.21           10.8
+```
+
+## State classifier on real car photos
+
+Plates cut out of the OpenALPR US photos by our detector, states read off the plates by hand (`results/openalpr_us_states.csv`, `src/eval_states.py`).
+
+```
+          classifier  plates  accuracy_pct  accuracy_name_visible_pct  accuracy_design_only_pct  top3_pct                                                                                                                                 top_mixups
+         final_tuned     176          21.0                       44.7                       3.0      24.4 California->Rhode Island (28), Missouri->Rhode Island (22), Missouri->Minnesota (14), Missouri->Connecticut (8), Missouri->Puerto Rico (7)
+final_fast_realistic     176          83.0                       97.4                      72.0      93.8                      Missouri->Oregon (4), Missouri->Georgia (4), Missouri->Washington (3), Missouri->Missippi (2), Missouri->Colorado (2)
 ```

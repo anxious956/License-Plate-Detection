@@ -105,7 +105,8 @@ TASKS = {
                 ("from_scratch", "from scratch, 30 epochs")]),
             "final": ("Final models vs baseline", [
                 ("baseline", "Baseline: ResNet18"), ("final_fast", "Final fast: ResNet18 + label smoothing"),
-                ("final_tuned", "Final: ResNet50 + label smoothing")]),
+                ("final_tuned", "Final: ResNet50 + label smoothing"),
+                ("final_fast_realistic", "Final realistic: ResNet18 + LS + realistic aug")]),
         },
         speed=[("baseline", "ResNet18 (baseline)"), ("architecture=resnet50", "ResNet50"),
                ("architecture=efficientnet_b0", "EfficientNet-B0"),
@@ -307,6 +308,43 @@ def speed_chart(df: pd.DataFrame, task: str, cfg: dict, spec, out: Path) -> None
     plt.close(fig)
 
 
+def real_photo_chart(results: Path, out: Path) -> None:
+    """State accuracy on plates our detector cut out of real car photos (src/eval_states.py)."""
+    f = results / "state_eval.csv"
+    if not f.exists():
+        return
+    ev = pd.read_csv(f)
+    labels = {"final_tuned": "Before: ResNet50, light augmentation",
+              "final_fast_realistic": "After: ResNet18, realistic augmentation"}
+    metrics = [("accuracy_pct", "All plates"), ("accuracy_name_visible_pct", "State name readable"),
+               ("accuracy_design_only_pct", "Name hidden (design only)"), ("top3_pct", "Right state in top 3")]
+    rows = [r for _, r in ev.iterrows() if r["classifier"] in labels]
+    if not rows:
+        return
+    height = 1.55 + 0.62 * len(metrics)
+    fig, ax = plt.subplots(figsize=(7.5, height))
+    ys = list(range(len(metrics)))[::-1]
+    for (col, _), y in zip(metrics, ys):
+        vals = [float(r[col]) for r in rows]
+        ax.plot([min(vals), max(vals)], [y, y], color=REF_GRAY, lw=1.2, zorder=1)
+    for r in rows:
+        before = r["classifier"] == "final_tuned"
+        xs = [float(r[c]) for c, _ in metrics]
+        ax.scatter(xs, ys, s=80, color=BASE_GRAY if before else PRIMARY, marker="o", edgecolor="white",
+                   linewidth=2, zorder=3, label=labels[r["classifier"]])
+        for x, y in zip(xs, ys):
+            ax.annotate(f"{x:.0f}%", (x, y), xytext=(0, 9), textcoords="offset points", ha="center",
+                        fontsize=9, color=TEXT_2 if before else TEXT, fontweight="normal" if before else "bold")
+    ax.set_yticks(ys, [m for _, m in metrics])
+    ax.set_ylim(-0.7, len(metrics) - 0.3)
+    ax.set_xlim(-4, 104)
+    ax.set_xlabel(f"correct state (%), {int(rows[0]['plates'])} plates cut from OpenALPR US car photos")
+    _style(ax)
+    _header(fig, ax, "Classifier on real car photos", height)
+    fig.savefig(out / "classifier_real_photos.png", dpi=200)
+    plt.close(fig)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default="results", type=Path)
@@ -363,6 +401,17 @@ def main() -> None:
             md += ["", "```", table.to_string(index=False), "```", ""]
         print(f"{task}: {len(df)} runs, best = {best['name']} ({best[cfg['metric']]:.4f})")
 
+    real_photo_chart(a.results, out)
+    f = a.results / "state_eval.csv"
+    if f.exists():
+        ev = pd.read_csv(f).drop(columns=["checkpoint"], errors="ignore")
+        md += ["## State classifier on real car photos", "",
+               "Plates cut out of the OpenALPR US photos by our detector, states read off the plates by hand "
+               "(`results/openalpr_us_states.csv`, `src/eval_states.py`).", ""]
+        try:
+            md += [ev.to_markdown(index=False), ""]
+        except ImportError:
+            md += ["```", ev.to_string(index=False), "```", ""]
     (a.results / "summary.md").write_text("\n".join(md), encoding="utf-8")
     print(f"Figures -> {out}\nSummary -> {a.results / 'summary.md'}")
 

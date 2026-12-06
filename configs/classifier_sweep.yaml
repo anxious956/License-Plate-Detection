@@ -58,3 +58,8 @@ groups:
       - {name: final_tuned, arch: resnet50, lr: 0.001, augment: light, label_smoothing: 0.1, epochs: 30, patience: 8}
       # Same recipe on the 4x faster ResNet18, for the speed/accuracy trade-off slide.
       - {name: final_fast, arch: resnet18, lr: 0.001, augment: light, label_smoothing: 0.1, epochs: 30, patience: 8}
+      # The two finals above score 98.9% / 97.9% on clean plate photos but only ~21% on plates our
+      # detector cuts out of real car photos (src/eval_states.py). Same recipes, trained with
+      # augmentation that makes the clean photos look like those crops (small, blurry, framed).
+      - {name: final_tuned_realistic, arch: resnet50, lr: 0.001, augment: realistic, label_smoothing: 0.1, epochs: 30, patience: 8}
+      - {name: final_fast_realistic, arch: resnet18, lr: 0.001, augment: realistic, label_smoothing: 0.1, epochs: 30, patience: 8}

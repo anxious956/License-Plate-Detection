@@ -6,7 +6,15 @@
         x1, y1, x2, y2 = plate["box"]
         crop = plate["crop"]
 """
-from .pipeline import PlateOCR, StateClassifier, detector_path, draw, load_detector, read_plates
-
 __version__ = "1.0.0"
-__all__ = ["PlateOCR", "StateClassifier", "detector_path", "draw", "load_detector", "read_plates"]
+__all__ = ["PlateOCR", "StateClassifier", "detector_path", "draw", "load_classifier", "load_detector",
+           "read_plates", "weights_path"]
+
+
+def __getattr__(name):
+    # Load the pipeline (OpenCV, Ultralytics) only when it is used: training imports
+    # plate_reader.models in every data-loader worker and must stay light.
+    if name in __all__:
+        from . import pipeline
+        return getattr(pipeline, name)
+    raise AttributeError(f"module 'plate_reader' has no attribute {name!r}")

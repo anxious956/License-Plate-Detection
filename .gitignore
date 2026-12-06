@@ -16,6 +16,8 @@ wandb/
 *.pth
 *.onnx
 !models/*.pt
+# the state classifier is ~95 MB: it ships with the GitHub release, not in git
+models/state_classifier*.pt
 
 # ---- Python / Jupyter ----
 __pycache__/

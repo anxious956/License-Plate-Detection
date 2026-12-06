@@ -6,22 +6,22 @@ Using computer vision to detect US license plates on vehicles. Built as an ECE 4
 
 ```bash
 pip install "plate-reader[ocr] @ git+https://github.com/anxious956/License-Plate-Detection"
-plate-reader --ocr --source car.jpg          # or a folder of photos, a video file, or 0 for a webcam
+plate-reader --state --ocr --source car.jpg  # or a folder of photos, a video file, or 0 for a webcam
 ```
 
-The trained detector (20 MB) downloads on first use. Annotated images and a `detections.json` with
-every plate's box, confidence and text go to `results/demo/`. Leave out `[ocr]` and `--ocr` to only
-find plates.
+The trained models (detector 20 MB, state classifier 45 MB) download on first use. Annotated images
+and a `detections.json` with every plate's box, confidence, state and text go to `results/demo/`.
+Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps.
 
 In Python:
 
 ```python
 import cv2
-from plate_reader import PlateOCR, load_detector, read_plates
+from plate_reader import PlateOCR, load_classifier, load_detector, read_plates
 
-detector, ocr = load_detector(), PlateOCR()
-for plate in read_plates(cv2.imread("car.jpg"), detector, ocr=ocr):
-    print(plate["box"], plate["det_conf"], plate["text"])   # plate["crop"] is the cropped plate image
+detector, states, ocr = load_detector(), load_classifier(), PlateOCR()
+for plate in read_plates(cv2.imread("car.jpg"), detector, classifier=states, ocr=ocr):
+    print(plate["box"], plate["state"], plate["text"])   # plate["crop"] is the cropped plate image
 ```
 
 | | Score | Measured on |
@@ -29,11 +29,11 @@ for plate in read_plates(cv2.imread("car.jpg"), detector, ocr=ocr):
 | Detector (YOLO26s) | mAP@50 0.913, mAP@50-95 0.685 | 400 held-out test images |
 | Detector | finds 98.7% of plates (mAP@50 0.964) | 222 OpenALPR US photos from a different source |
 | Detector + OCR | 86.5% of plates read exactly right | the same 222 OpenALPR US photos |
-| State classifier (ResNet50) | 98.9% accuracy / 88.4% on a different dataset | 56 US states and territories |
+| Detector + state classifier (ResNet18) | 83.0% of states right (97.4% when the state name is readable) | 176 of the same photos, states read off the plates by hand |
+| State classifier alone | 95.7% / 80.6% | clean plate photos: its own test set / a different dataset |
 
-The state classifier's weights are not in the release yet, so `--classifier` needs a checkpoint
-from `src/train_classifier.py`. Trained on US plates only: plates from other countries are found
-less reliably, and the OCR may misread their formats.
+Trained on US plates only: plates from other countries are found less reliably, the OCR may misread
+their formats, and the classifier only knows the 56 US states and territories.
 
 ## How it works
 
@@ -103,6 +103,39 @@ single factor. All runs are scored on a held-out **test** split that training ne
 `src/plot_results.py` turns the results CSVs into slide-ready charts (`results/figures/`)
 and a summary table (`results/summary.md`).
 
+## Naming the state on real photos
+
+The state classifier first scored 98.9% on its own test set and 88.4% on a second dataset, but both
+are clean, close-up plate photos. On plates our detector cuts out of real car photos it named only
+**21%** of states right: those crops are small, blurry, at an angle, and dealer frames often hide the
+state name. It answered "Rhode Island" for most of them.
+
+`src/eval_states.py` measures this on the OpenALPR US photos. Their labels have no state, so
+[results/openalpr_us_states.csv](results/openalpr_us_states.csv) adds one for 180 of the 222 photos,
+read off each plate: `name` when the state name is readable, `design` when only the plate design
+shows it (42 plates were too unclear to label).
+
+The fix was a `realistic` augmentation in `src/train_classifier.py` that makes the clean training
+photos look like detector crops: shrink and blur, JPEG artifacts, perspective, a random border (bumper,
+frame), and a band hiding the top or bottom text. Same recipe otherwise (ResNet18, label smoothing 0.1):
+
+| On plates cut from real car photos | Before (ResNet50) | After (ResNet18, realistic augmentation) |
+|---|---|---|
+| All 176 plates | 21.0% | **83.0%** |
+| State name readable (76) | 44.7% | **97.4%** |
+| Name hidden, design only (100) | 3.0% | **72.0%** |
+| Right state in the top 3 | 24.4% | **93.8%** |
+| Clean photos: own test set / other dataset | 98.9% / 88.4% | 95.7% / 80.6% |
+
+It gives up a few points on clean photos for a large gain on real ones. Caveats: the test photos are
+mostly Missouri (70), California (58) and Texas (20); the faded Missouri plates are the hardest
+(46/70 right, 100/106 for all other states); and the augmentation was designed after looking at
+these crops, although no test photo was used for training or for choosing the checkpoint.
+
+```bash
+python src/eval_states.py --openalpr benchmarks/endtoend/us --classifiers models/state_classifier.pt
+```
+
 ## Reading the plate text (OCR)
 
 The OCR is used off the shelf, not trained here. `src/eval_ocr.py` scores the whole pipeline
@@ -146,6 +179,7 @@ src/
   tune.py                    run a sweep (resumable)
   plot_results.py            charts + summary.md
   eval_ocr.py                plate-reading accuracy of the whole pipeline on OpenALPR US
+  eval_states.py             state accuracy on plates cut from real car photos (OpenALPR US)
 results/    experiment CSVs, curves, figures (committed)
 models/     final weights (small ones committed)
 docs/       presentation outline
