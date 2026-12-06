@@ -6,7 +6,8 @@ classifier and OCR reader are given.
 Usage (after `pip install`, or `python src/pipeline.py` from a clone):
     plate-reader --source path/to/images_or_video          # detector weights download on first use
     plate-reader --ocr --source car.jpg                    # also read the plate text
-    plate-reader --classifier state_classifier.pt --ocr --source ...
+    plate-reader --state --ocr --source ...                # also name the US state
+    plate-reader --classifier my_classifier.pt --source ...  # a state classifier of your own
     plate-reader --ocr --ocr-engine easyocr --source ...   # old OCR, for comparison
     plate-reader --source 0                                # webcam
 """
@@ -25,39 +26,52 @@ import numpy as np
 IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 VID_EXTS = {".mp4", ".avi", ".mov", ".mkv"}
 
-# The trained detector is attached to the GitHub release, so a pip install does not need a clone.
-DETECTOR_URL = ("https://github.com/anxious956/License-Plate-Detection/releases/download/"
-                "v1.0.0/plate_detector.pt")
-LOCAL_DETECTOR = Path("models/plate_detector.pt")
+# The trained models are attached to the GitHub release, so a pip install does not need a clone.
+RELEASE = "https://github.com/anxious956/License-Plate-Detection/releases/download/v1.0.0/"
+WEIGHTS = {  # name -> (file in a clone of the repo, approximate size)
+    "detector": (Path("models/plate_detector.pt"), "20 MB"),
+    "classifier": (Path("models/state_classifier.pt"), "45 MB"),
+}
 
 
-def detector_path(path: str | Path | None = None) -> Path:
-    """Where the detector weights are: `path` if given, else models/plate_detector.pt in a clone of
+def weights_path(which: str, path: str | Path | None = None) -> Path:
+    """Where a model's weights are: `path` if given, else the copy in models/ when run from a clone of
     the repo, else a copy downloaded once from the GitHub release into ~/.cache/plate_reader/."""
     if path is not None:
         return Path(path)
-    if LOCAL_DETECTOR.exists():
-        return LOCAL_DETECTOR
+    local, size = WEIGHTS[which]
+    if local.exists():
+        return local
     cache = Path(os.environ.get("PLATE_READER_CACHE", Path.home() / ".cache" / "plate_reader"))
-    target = cache / "plate_detector.pt"
+    target = cache / local.name
     if not target.exists():
         cache.mkdir(parents=True, exist_ok=True)
-        print(f"Downloading the plate detector (20 MB) to {target} ...")
+        url = RELEASE + local.name
+        print(f"Downloading the {which} ({size}) to {target} ...")
         tmp = target.with_suffix(".part")
         try:
-            urllib.request.urlretrieve(DETECTOR_URL, tmp)
+            urllib.request.urlretrieve(url, tmp)
         except OSError as e:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"could not download the detector from {DETECTOR_URL} ({e}). Download it "
-                               "by hand and pass its path with --detector / load_detector(path).") from e
+            raise RuntimeError(f"could not download the {which} from {url} ({e}). Download it by hand "
+                               f"and pass its path instead.") from e
         tmp.replace(target)
     return target
+
+
+def detector_path(path: str | Path | None = None) -> Path:
+    return weights_path("detector", path)
 
 
 def load_detector(path: str | Path | None = None):
     """The trained YOLO plate detector, ready for read_plates()."""
     from ultralytics import YOLO
-    return YOLO(str(detector_path(path)))
+    return YOLO(str(weights_path("detector", path)))
+
+
+def load_classifier(path: str | Path | None = None, device: str | None = None) -> "StateClassifier":
+    """The trained US-state classifier, ready for read_plates(classifier=...)."""
+    return StateClassifier(str(weights_path("classifier", path)), device)
 
 
 class StateClassifier:
@@ -78,13 +92,18 @@ class StateClassifier:
         self.model.load_state_dict(ck["state_dict"])
         self.model.to(self.device).eval()
 
-    def __call__(self, crop_bgr: np.ndarray) -> tuple[str, float]:
-        rgb = cv2.cvtColor(cv2.resize(crop_bgr, (self.w, self.h)), cv2.COLOR_BGR2RGB)
+    def probs(self, crop_bgr: np.ndarray) -> list[float]:
+        """Probability of every class (same order as self.classes)."""
+        rgb = cv2.cvtColor(cv2.resize(crop_bgr, (self.w, self.h), interpolation=cv2.INTER_AREA
+                                      if crop_bgr.shape[1] > self.w else cv2.INTER_LINEAR), cv2.COLOR_BGR2RGB)
         x = (rgb.astype(np.float32) / 255.0 - self.mean) / self.std
         x = self.torch.from_numpy(x.transpose(2, 0, 1)).unsqueeze(0).to(self.device)
         with self.torch.no_grad():
-            prob = self.model(x).softmax(1)[0]
-        i = int(prob.argmax())
+            return self.model(x).softmax(1)[0].tolist()
+
+    def __call__(self, crop_bgr: np.ndarray) -> tuple[str, float]:
+        prob = self.probs(crop_bgr)
+        i = int(np.argmax(prob))
         return self.classes[i], float(prob[i])
 
 
@@ -181,7 +200,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--detector", help="trained YOLO weights; default: models/plate_detector.pt if it "
                     "exists, else the release copy (downloaded once)")
-    ap.add_argument("--classifier", help="state classifier checkpoint from train_classifier.py")
+    ap.add_argument("--state", action="store_true", help="name the US state (downloads the classifier once)")
+    ap.add_argument("--classifier", help="a state classifier checkpoint of your own (implies --state)")
     ap.add_argument("--ocr", action="store_true", help="read the plate text")
     ap.add_argument("--ocr-engine", choices=OCR_ENGINES, default="fast",
                     help="fast = fast-plate-ocr, trained on plates (default); easyocr = general-purpose EasyOCR")
@@ -198,7 +218,7 @@ def main() -> None:
         ap.error(f"--detector {a.detector} does not exist")
 
     detector = load_detector(a.detector)
-    classifier = StateClassifier(a.classifier) if a.classifier else None
+    classifier = load_classifier(a.classifier) if (a.state or a.classifier) else None
     ocr = PlateOCR(a.ocr_engine, a.ocr_model) if a.ocr else None
     a.out.mkdir(parents=True, exist_ok=True)
     log = []

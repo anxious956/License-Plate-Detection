@@ -38,6 +38,79 @@ DEFAULTS = dict(
 )
 
 
+class ZoomOut:
+    """Add a border of random width and color around the plate, like the bumper or the plate frame
+    that the detector's box (+5% margin) includes."""
+
+    def __init__(self, max_frac: float = 0.2, p: float = 0.7):
+        self.max_frac, self.p = max_frac, p
+
+    def __call__(self, im):
+        from PIL import ImageOps
+        if random.random() > self.p:
+            return im
+        w, h = im.size
+        pads = [int(random.uniform(0, self.max_frac) * s) for s in (w, h, w, h)]
+        shade = random.randint(0, 150)
+        color = tuple(min(255, max(0, shade + random.randint(-25, 25))) for _ in range(3))
+        return ImageOps.expand(im, border=tuple(pads), fill=color)
+
+
+class FrameBand:
+    """Cover the top or bottom strip of the plate, like a dealer's plate frame hiding the state name
+    or slogan. Makes the model also learn the plate's colors and layout, not only the printed name."""
+
+    def __init__(self, p: float = 0.35):
+        self.p = p
+
+    def __call__(self, im):
+        from PIL import ImageDraw
+        if random.random() > self.p:
+            return im
+        im = im.copy()
+        w, h = im.size
+        band = int(random.uniform(0.08, 0.25) * h)
+        y0 = 0 if random.random() < 0.5 else h - band
+        shade = random.choice([random.randint(0, 60), random.randint(180, 255)])
+        ImageDraw.Draw(im).rectangle([0, y0, w, y0 + band], fill=(shade,) * 3)
+        return im
+
+
+class LowRes:
+    """Shrink to a random small height and scale back up: most plates the detector finds are only
+    40-130 px tall, far below the classifier's 128x224 input."""
+
+    def __init__(self, min_h: int = 20, max_h: int = 90, p: float = 0.8):
+        self.min_h, self.max_h, self.p = min_h, max_h, p
+
+    def __call__(self, im):
+        from PIL import Image
+        if random.random() > self.p:
+            return im
+        w, h = im.size
+        th = random.randint(self.min_h, self.max_h)
+        if th >= h:
+            return im
+        small = im.resize((max(1, round(w * th / h)), th), Image.BILINEAR, reducing_gap=2.0)
+        return small.resize((w, h), random.choice([Image.BILINEAR, Image.BICUBIC, Image.NEAREST]))
+
+
+class Jpeg:
+    """Re-save at a random low JPEG quality (blocky compression artifacts, as in camera footage)."""
+
+    def __init__(self, q: tuple[int, int] = (15, 80), p: float = 0.5):
+        self.q, self.p = q, p
+
+    def __call__(self, im):
+        import io
+        from PIL import Image
+        if random.random() > self.p:
+            return im
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=random.randint(*self.q))
+        return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+
+
 def build_transforms(augment: str, size: tuple[int, int]):
     # NOTE: no horizontal flip. A mirrored plate has backwards text and is not a real plate.
     aug = {
@@ -52,6 +125,18 @@ def build_transforms(augment: str, size: tuple[int, int]):
             transforms.RandomRotation(8),
             transforms.ColorJitter(0.4, 0.4, 0.4),  # no hue shift: plate color is a key state cue
             transforms.RandomApply([transforms.GaussianBlur(5, sigma=(0.1, 2.0))], p=0.3),
+        ],
+        # Make clean close-up plate photos look like the plates our detector cuts out of car photos.
+        "realistic": [
+            transforms.RandomPerspective(distortion_scale=0.3, p=0.6),
+            transforms.RandomRotation(6),
+            FrameBand(p=0.35),
+            ZoomOut(max_frac=0.2, p=0.7),
+            transforms.RandomResizedCrop(size, scale=(0.8, 1.0), ratio=(1.4, 2.1)),
+            LowRes(min_h=20, max_h=90, p=0.8),
+            transforms.RandomApply([transforms.GaussianBlur(5, sigma=(0.2, 1.8))], p=0.4),
+            Jpeg(q=(15, 80), p=0.5),
+            transforms.ColorJitter(0.5, 0.5, 0.3),  # no hue shift: plate color is a key state cue
         ],
     }[augment]
     to_tensor = [transforms.ToTensor(), transforms.Normalize(MEAN, STD)]
@@ -183,9 +268,13 @@ def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/clas
     classes = train_ds.classes
 
     kw = dict(batch_size=p["batch"], num_workers=workers, pin_memory=device.type == "cuda")
-    train_dl = DataLoader(subset(train_ds, data_fraction, p["seed"]), shuffle=True, drop_last=True, **kw)
-    val_dl = DataLoader(val_ds, **kw)
-    test_dl = DataLoader(test_ds, **kw)
+    # Training workers stay alive between epochs (on Windows restarting them costs ~20 s per epoch).
+    # valid/ and test/ are small (280 images each): read them in the main process, so no second set of
+    # worker processes competes for RAM.
+    train_dl = DataLoader(subset(train_ds, data_fraction, p["seed"]), shuffle=True, drop_last=True,
+                          persistent_workers=workers > 0, **kw)
+    val_dl = DataLoader(val_ds, **{**kw, "num_workers": 0})
+    test_dl = DataLoader(test_ds, **{**kw, "num_workers": 0})
 
     model = build_model(p["arch"], len(classes), p["pretrained"], p["freeze_backbone"]).to(device)
     trainable = [q for q in model.parameters() if q.requires_grad]
@@ -240,6 +329,7 @@ def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/clas
     curves_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(history).to_csv(curves_dir / f"{_safe(name)}.csv", index=False)
 
+    del train_dl  # stop the training workers before evaluating
     # Evaluate the best checkpoint on the TEST split.
     model.load_state_dict(torch.load(ckpt, map_location=device, weights_only=True)["state_dict"])
     test_acc, _, preds, labels = evaluate(model, test_dl, device)
@@ -269,7 +359,8 @@ def run_experiment(name: str, data: str, params: dict, out_dir: str = "runs/clas
             print(f"[{name}] external test: no matching class for {ext.skipped}")
         print(f"[{name}] external test: {len(ext)} images "
               f"({ext.n_excluded} near-duplicates of training images removed)", flush=True)
-        ext_acc, _, ext_preds, ext_labels = evaluate(model, DataLoader(ext, **kw), device)
+        # main process only: the persistent training workers are still alive and RAM can be tight
+        ext_acc, _, ext_preds, ext_labels = evaluate(model, DataLoader(ext, **{**kw, "num_workers": 0}), device)
         extra = {"external_acc": round(float(ext_acc), 4),
                  "external_macro_f1": round(float(f1_score(ext_labels, ext_preds, average="macro")), 4),
                  "external_images": len(ext), "external_dupes_removed": ext.n_excluded}
@@ -311,7 +402,7 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=DEFAULTS["lr"])
     ap.add_argument("--weight-decay", type=float, default=DEFAULTS["weight_decay"])
     ap.add_argument("--label-smoothing", type=float, default=DEFAULTS["label_smoothing"])
-    ap.add_argument("--augment", default=DEFAULTS["augment"], choices=["none", "light", "strong"])
+    ap.add_argument("--augment", default=DEFAULTS["augment"], choices=["none", "light", "strong", "realistic"])
     ap.add_argument("--img-h", type=int, default=DEFAULTS["img_h"])
     ap.add_argument("--img-w", type=int, default=DEFAULTS["img_w"])
     ap.add_argument("--patience", type=int, default=DEFAULTS["patience"])
