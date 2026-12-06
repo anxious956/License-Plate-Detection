@@ -178,9 +178,21 @@ class PlateOCR:
         return re.sub(r"[^A-Z0-9]", "", text.upper()), float(conf)
 
 
+# Below this confidence the state is reported as unknown (None). Chosen on the OpenALPR US plates and
+# checked on the second state dataset: there it answers 75% of plates and 94.7% of answers are right
+# (80.9% when it always answers). A plate with no state on it (dealer, show or vanity plate) is the
+# typical unsure case.
+STATE_MIN_CONF = 0.4
+
+
 def read_plates(frame: np.ndarray, detector, conf: float = 0.25, pad: float = 0.05,
-                classifier: StateClassifier | None = None, ocr: PlateOCR | None = None) -> list[dict]:
-    """Detect every plate in one BGR frame and return box, crop, and optional state/text."""
+                classifier: StateClassifier | None = None, ocr: PlateOCR | None = None,
+                state_min_conf: float = STATE_MIN_CONF) -> list[dict]:
+    """Detect every plate in one BGR frame and return box, crop, and optional state/text.
+
+    With a classifier, each plate gets "state" (None when the classifier is less sure than
+    state_min_conf), "state_guess" (its best answer either way) and "state_conf". Pass
+    state_min_conf=0 to always get a state."""
     h, w = frame.shape[:2]
     out = []
     result = detector.predict(frame, conf=conf, verbose=False)[0]
@@ -193,7 +205,9 @@ def read_plates(frame: np.ndarray, detector, conf: float = 0.25, pad: float = 0.
             continue
         item = {"box": [x1, y1, x2, y2], "det_conf": round(float(score), 3), "crop": crop}
         if classifier is not None:
-            item["state"], item["state_conf"] = classifier(crop)
+            guess, item["state_conf"] = classifier(crop)
+            item["state"] = guess if item["state_conf"] >= state_min_conf else None
+            item["state_guess"] = guess
         if ocr is not None:
             item["text"], item["ocr_conf"] = ocr(crop)
         out.append(item)
@@ -207,7 +221,8 @@ def draw(frame: np.ndarray, plates: list[dict]) -> np.ndarray:
     for p in plates:
         x1, y1, x2, y2 = p["box"]
         cv2.rectangle(img, (x1, y1), (x2, y2), (0, 200, 0), 2)
-        label = " ".join(filter(None, [p.get("text"), p.get("state"), f"{p['det_conf']:.2f}"]))
+        state = p.get("state") or ("state?" if "state_guess" in p else None)
+        label = " ".join(filter(None, [p.get("text"), state, f"{p['det_conf']:.2f}"]))
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
         cv2.rectangle(img, (x1, max(0, y1 - th - 8)), (x1 + tw + 4, y1), (0, 200, 0), -1)
         cv2.putText(img, label, (x1 + 2, y1 - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
@@ -224,6 +239,9 @@ def main() -> None:
                     "exists, else the release copy (downloaded once)")
     ap.add_argument("--state", action="store_true", help="name the US state (downloads the classifier once)")
     ap.add_argument("--classifier", help="a state classifier checkpoint of your own (implies --state)")
+    ap.add_argument("--state-min-conf", type=float, default=STATE_MIN_CONF,
+                    help="report the state as unknown when the classifier is less sure than this (0-1); "
+                    f"0 = always name one; default: {STATE_MIN_CONF}")
     ap.add_argument("--ocr", action="store_true", help="read the plate text")
     ap.add_argument("--ocr-engine", choices=OCR_ENGINES, default="fast",
                     help="fast = fast-plate-ocr, trained on plates (default); easyocr = general-purpose EasyOCR")
@@ -251,7 +269,8 @@ def main() -> None:
     log = []
 
     def handle(frame, tag):
-        plates = read_plates(frame, detector, a.conf, classifier=classifier, ocr=ocr)
+        plates = read_plates(frame, detector, a.conf, classifier=classifier, ocr=ocr,
+                             state_min_conf=a.state_min_conf)
         for i, p in enumerate(plates):
             if a.save_crops:
                 cv2.imwrite(str(a.out / f"{tag}_plate{i}.jpg"), p["crop"])
@@ -286,7 +305,9 @@ def main() -> None:
                 continue
             vis, plates = handle(frame, f.stem)
             cv2.imwrite(str(a.out / f"{f.stem}_annotated.jpg"), vis)
-            summary = ", ".join(" ".join(filter(None, [p.get('text'), p.get('state')])) or "plate" for p in plates) or "no plate"
+            summary = ", ".join(" ".join(filter(None, [
+                p.get("text"), p.get("state") or ("(state unsure)" if "state_guess" in p else None)])) or "plate"
+                for p in plates) or "no plate"
             print(f"{f.name}: {summary}")
 
     (a.out / "detections.json").write_text(json.dumps(log, indent=2))

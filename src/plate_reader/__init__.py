@@ -9,7 +9,7 @@
 help(plate_reader.read_plates) (or any name in __all__) describes one function; `plate-reader --help`
 lists the command-line options.
 """
-__version__ = "1.0.3"
+__version__ = "1.1.0"
 __all__ = ["PlateOCR", "StateClassifier", "detector_path", "draw", "load_classifier", "load_detector",
            "read_plates", "weights_path"]
 

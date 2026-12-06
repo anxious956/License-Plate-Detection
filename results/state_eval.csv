@@ -1,3 +1,3 @@
-classifier,plates,accuracy_pct,accuracy_name_visible_pct,accuracy_design_only_pct,top3_pct,top_mixups,checkpoint
-final_tuned,176,21.0,44.7,3.0,24.4,"California->Rhode Island (28), Missouri->Rhode Island (22), Missouri->Minnesota (14), Missouri->Connecticut (8), Missouri->Puerto Rico (7)",models/state_classifier_resnet50_old.pt
-final_fast_realistic,176,83.0,97.4,72.0,93.8,"Missouri->Oregon (4), Missouri->Georgia (4), Missouri->Washington (3), Missouri->Missippi (2), Missouri->Colorado (2)",models/state_classifier.pt
+classifier,plates,accuracy_pct,accuracy_name_visible_pct,accuracy_design_only_pct,top3_pct,min_conf,answered_pct,accuracy_when_answered_pct,unclear_answered_pct,top_mixups,checkpoint
+final_tuned,176,21.0,44.7,3.0,24.4,0.4,33.5,55.9,17.1,"California->Rhode Island (28), Missouri->Rhode Island (22), Missouri->Minnesota (14), Missouri->Connecticut (8), Missouri->Puerto Rico (7)",models/state_classifier_resnet50_old.pt
+final_fast_realistic,176,83.0,97.4,72.0,93.8,0.4,69.3,95.9,43.9,"Missouri->Oregon (4), Missouri->Georgia (4), Missouri->Washington (3), Missouri->Missippi (2), Missouri->Colorado (2)",models/state_classifier.pt

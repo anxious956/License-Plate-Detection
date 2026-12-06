@@ -26,6 +26,7 @@ from plate_reader import PlateOCR, load_classifier, load_detector, read_plates
 detector, states, ocr = load_detector(), load_classifier(), PlateOCR()
 for plate in read_plates(cv2.imread("car.jpg"), detector, classifier=states, ocr=ocr):
     print(plate["box"], plate["state"], plate["text"])   # plate["crop"] is the cropped plate image
+    # plate["state"] is None when the classifier is unsure; plate["state_guess"] is its best answer anyway
 ```
 
 | | Score | Measured on |
@@ -33,7 +34,7 @@ for plate in read_plates(cv2.imread("car.jpg"), detector, classifier=states, ocr
 | Detector (YOLO26s) | mAP@50 0.913, mAP@50-95 0.685 | 400 held-out test images |
 | Detector | finds 98.7% of plates (mAP@50 0.964) | 222 OpenALPR US photos from a different source |
 | Detector + OCR | 86.5% of plates read exactly right | the same 222 OpenALPR US photos |
-| Detector + state classifier (ResNet18) | 83.0% of states right (97.4% when the state name is readable) | 176 of the same photos, states read off the plates by hand |
+| Detector + state classifier (ResNet18) | 83.0% of states right (97.4% when the state name is readable); names one for 69% of plates and 95.9% of those are right, says "unsure" for the rest | 176 of the same photos, states read off the plates by hand |
 | State classifier alone | 95.7% / 80.6% | clean plate photos: its own test set / a different dataset |
 
 Trained on US plates only: plates from other countries are found less reliably, the OCR may misread
@@ -135,6 +136,22 @@ It gives up a few points on clean photos for a large gain on real ones. Caveats:
 mostly Missouri (70), California (58) and Texas (20); the faded Missouri plates are the hardest
 (46/70 right, 100/106 for all other states); and the augmentation was designed after looking at
 these crops, although no test photo was used for training or for choosing the checkpoint.
+
+### "State unsure" instead of a wrong guess
+
+The classifier always has a best answer, even for a plate with no state on it (a dealer or show
+plate). So when its confidence is below 0.4, `read_plates` gives `state = None` and the command prints
+"(state unsure)"; `state_guess` keeps the best answer and `--state-min-conf 0` turns this off.
+
+| Threshold 0.4 | Names a state for | Right when it does | Right with no threshold |
+|---|---|---|---|
+| Real car photos (OpenALPR US, 176 plates) | 69% | **95.9%** | 83.0% |
+| Second dataset (3,489 clean plate photos) | 75% | **94.7%** | 80.9% |
+| Own test set (280) | 93% | **98.9%** | 95.7% |
+| Plates a person could not name (41) | 44% | | |
+
+The threshold was picked on the OpenALPR plates; the second dataset, never used to choose anything,
+shows the same trade.
 
 ```bash
 python src/eval_states.py --openalpr benchmarks/endtoend/us --classifiers models/state_classifier.pt

@@ -79,7 +79,7 @@ def test_cli_version_and_help():
     assert out.returncode == 0 and out.stdout.strip() == f"plate-reader {plate_reader.__version__}"
     out = run_cli("--help")
     assert out.returncode == 0
-    for option in ("--source", "--state", "--ocr", "--out", "--conf", "--save-crops"):
+    for option in ("--source", "--state", "--state-min-conf", "--ocr", "--out", "--conf", "--save-crops"):
         assert option in out.stdout
 
 
@@ -118,7 +118,19 @@ def test_reads_a_plate(models):
     p = plates[0]
     assert iou(p["box"], PLATE_BOX) > 0.5
     assert p["text"] == PLATE_TEXT
-    assert p["state"] in states.classes and 0 <= p["state_conf"] <= 1
+    assert p["state_guess"] in states.classes and 0 <= p["state_conf"] <= 1
+    assert p["state"] in (p["state_guess"], None)  # None: not sure enough to name it
+
+
+def test_unsure_state(models):
+    from plate_reader import read_plates
+
+    detector, states, _ = models
+    (sure,) = read_plates(scene(), detector, classifier=states, state_min_conf=0)
+    assert sure["state"] == sure["state_guess"] and sure["state"] in states.classes
+    (unsure,) = read_plates(scene(), detector, classifier=states, state_min_conf=1.01)
+    assert unsure["state"] is None and unsure["state_guess"] == sure["state_guess"]
+    assert unsure["state_conf"] == sure["state_conf"]
 
 
 def test_empty_frame_has_no_plates(models):
