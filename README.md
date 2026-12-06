@@ -7,6 +7,7 @@ Using computer vision to detect US license plates on vehicles. Built as an ECE 4
 ```bash
 pip install "us-plate-reader[ocr]"
 plate-reader --state --ocr --source car.jpg  # or a folder of photos, a video file, or 0 for a webcam
+plate-reader --help                          # every option
 ```
 
 The trained models (detector 20 MB, state classifier 45 MB) download on first use. Annotated images
