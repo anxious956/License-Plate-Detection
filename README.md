@@ -5,15 +5,15 @@ Using computer vision to detect US license plates on vehicles. Built as an ECE 4
 The system runs in two stages. The plate crops it produces are the input for a separate OCR camera project.
 
 ```
-car photo ──► [1] YOLO11 plate detector ──► plate crop ──► [2] CNN state classifier ──► "TEXAS"
-                                                       └──► EasyOCR ──────────────────► "ABC1234"
+car photo ──► [1] YOLO plate detector ──► plate crop ──► [2] CNN state classifier ──► "TEXAS"
+                                                     └──► fast-plate-ocr ────────────► "ABC1234"
 ```
 
 | Stage | Task | Model | Dataset |
 |---|---|---|---|
 | 1 (main) | Find plates in an image (object detection) | YOLO11 (Ultralytics), COCO-pretrained, fine-tuned | [Large License Plate Detection Dataset](https://www.kaggle.com/datasets/fareselmenshawii/large-license-plate-dataset): 25,500 / 1,000 / 400 images, YOLO labels |
 | 2 | Which of 56 US states/territories issued the plate (classification) | ResNet / EfficientNet / MobileNet, ImageNet-pretrained | [gpiosenka/us-license-plates-image-classification](https://www.kaggle.com/datasets/gpiosenka/us-license-plates-image-classification): 8,161 train crops |
-| Demo | Read the plate text | EasyOCR (off the shelf, not trained here) | – |
+| Demo | Read the plate text | [fast-plate-ocr](https://github.com/ankandrew/fast-plate-ocr) `cct-s-v2-global-model`, pretrained on plates (not trained here); EasyOCR kept for comparison | – |
 
 Each model also gets a **second test set from a different source** that it never trains on:
 
@@ -68,6 +68,26 @@ single factor. All runs are scored on a held-out **test** split that training ne
 `src/plot_results.py` turns the results CSVs into slide-ready charts (`results/figures/`)
 and a summary table (`results/summary.md`).
 
+## Reading the plate text (OCR)
+
+The OCR is used off the shelf, not trained here. `src/eval_ocr.py` scores the whole pipeline
+(detect → crop → read) on the 222 OpenALPR US photos, which come labelled with their plate text:
+
+| OCR | Plates read exactly right | Character error rate | ms/plate (CPU) |
+|---|---|---|---|
+| **fast-plate-ocr** `cct-s-v2-global-model` (default) | **192 / 222 (86.5%)** | 4.1% | 14 |
+| EasyOCR, general-purpose (`--ocr-engine easyocr`) | 26 / 222 (11.7%) | 39.5% | 25 |
+
+The detector finds 217 of the 222 plates. Most remaining OCR errors are look-alike characters
+(0/O, 1/I, 8/B, W/M). fast-plate-ocr does not document its training data, so it may have seen some
+of these photos; its own US validation score (94.6%) is higher than ours, which suggests it did not
+memorise them. Results: [results/ocr_eval.csv](results/ocr_eval.csv).
+
+```bash
+git clone --depth 1 https://github.com/openalpr/benchmarks
+python src/eval_ocr.py --detector models/plate_detector.pt --openalpr benchmarks/endtoend/us
+```
+
 ## Literature review
 
 [reports/License plate detection OCR literature.md](reports/License%20plate%20detection%20OCR%20literature.md)
@@ -88,6 +108,7 @@ src/
   tune.py                    run a sweep (resumable)
   plot_results.py            charts + summary.md
   pipeline.py                detect -> crop -> state -> OCR (images, video, webcam)
+  eval_ocr.py                plate-reading accuracy of the whole pipeline on OpenALPR US
 results/    experiment CSVs, curves, figures (committed)
 models/     final weights (small ones committed)
 docs/       presentation outline
@@ -126,4 +147,4 @@ Datasets:
 - Tolga Dinçer, US License Plates (Kaggle, CC BY-SA 4.0). Used for testing only.
 - OpenALPR benchmarks, US end-to-end set (GitHub, AGPL-3.0). Used for testing only, not redistributed here.
 
-Detection framework: Ultralytics YOLO11. OCR: EasyOCR.
+Detection framework: Ultralytics YOLO11 / YOLO26. OCR: fast-plate-ocr (ankandrew, MIT); EasyOCR for comparison.

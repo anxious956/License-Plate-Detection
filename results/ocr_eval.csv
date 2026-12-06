@@ -1,0 +1,3 @@
+engine,model,photos,plates_found,exact,exact_pct,exact_pct_of_found,CER_pct,ocr_ms_per_plate,top_confusions
+fast,cct-s-v2-global-model,222,217,192,86.5,88.5,4.1,13.9,"0->O (6), 1->I (2), 0->D (2), 8->B (2), W->M (2), 4->A (2)"
+easyocr,easyocr en,222,217,26,11.7,12.0,39.5,24.6,"4->L (10), 0->O (6), W->H (5), 8->0 (4), 6->G (4), 1->L (3)"
