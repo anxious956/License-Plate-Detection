@@ -5,14 +5,15 @@ Using computer vision to detect US license plates on vehicles. Built as an ECE 4
 ## Quick start
 
 ```bash
-pip install "plate-reader[ocr]"
+pip install "us-plate-reader[ocr]"
 plate-reader --state --ocr --source car.jpg  # or a folder of photos, a video file, or 0 for a webcam
 ```
 
 The trained models (detector 20 MB, state classifier 45 MB) download on first use. Annotated images
 and a `detections.json` with every plate's box, confidence, state and text go to `results/demo/`.
-Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps. The latest code straight from GitHub:
-`pip install "plate-reader[ocr] @ git+https://github.com/anxious956/License-Plate-Detection"`.
+Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps. The package is `us-plate-reader` on
+PyPI; the command is `plate-reader` and the import `plate_reader`. The latest code straight from GitHub:
+`pip install "us-plate-reader[ocr] @ git+https://github.com/anxious956/License-Plate-Detection"`.
 
 In Python:
 

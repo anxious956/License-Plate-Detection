@@ -1,4 +1,4 @@
-# Publish the plate-reader package to PyPI.
+# Publish the us-plate-reader package to PyPI.
 #
 # - Publishing a GitHub release (tag vX.Y.Z, matching `version` in pyproject.toml) uploads to PyPI.
 # - Running the workflow by hand (Actions tab -> "Publish to PyPI" -> Run workflow) uploads to TestPyPI,
@@ -6,7 +6,7 @@
 #
 # No API token is stored anywhere: PyPI trusts this workflow through "trusted publishing" (OIDC).
 # One-time setup on pypi.org and test.pypi.org: Account -> Publishing -> add a pending publisher with
-#   project: plate-reader, owner: anxious956, repository: License-Plate-Detection,
+#   project: us-plate-reader, owner: anxious956, repository: License-Plate-Detection,
 #   workflow: publish.yml, environment: pypi (TestPyPI: testpypi)
 #
 # Attach models/plate_detector.pt and models/state_classifier.pt to the release: the package downloads
@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: testpypi
-      url: https://test.pypi.org/p/plate-reader
+      url: https://test.pypi.org/p/us-plate-reader
     permissions:
       id-token: write
     steps:
@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/plate-reader
+      url: https://pypi.org/p/us-plate-reader
     permissions:
       id-token: write
     steps:
