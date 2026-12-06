@@ -2,7 +2,42 @@
 
 Using computer vision to detect US license plates on vehicles. Built as an ECE 488 project.
 
-The system runs in two stages. The plate crops it produces are the input for a separate OCR camera project.
+## Quick start
+
+```bash
+pip install "plate-reader[ocr] @ git+https://github.com/anxious956/License-Plate-Detection"
+plate-reader --ocr --source car.jpg          # or a folder of photos, a video file, or 0 for a webcam
+```
+
+The trained detector (20 MB) downloads on first use. Annotated images and a `detections.json` with
+every plate's box, confidence and text go to `results/demo/`. Leave out `[ocr]` and `--ocr` to only
+find plates.
+
+In Python:
+
+```python
+import cv2
+from plate_reader import PlateOCR, load_detector, read_plates
+
+detector, ocr = load_detector(), PlateOCR()
+for plate in read_plates(cv2.imread("car.jpg"), detector, ocr=ocr):
+    print(plate["box"], plate["det_conf"], plate["text"])   # plate["crop"] is the cropped plate image
+```
+
+| | Score | Measured on |
+|---|---|---|
+| Detector (YOLO26s) | mAP@50 0.913, mAP@50-95 0.685 | 400 held-out test images |
+| Detector | finds 98.7% of plates (mAP@50 0.964) | 222 OpenALPR US photos from a different source |
+| Detector + OCR | 86.5% of plates read exactly right | the same 222 OpenALPR US photos |
+| State classifier (ResNet50) | 98.9% accuracy / 88.4% on a different dataset | 56 US states and territories |
+
+The state classifier's weights are not in the release yet, so `--classifier` needs a checkpoint
+from `src/train_classifier.py`. Trained on US plates only: plates from other countries are found
+less reliably, and the OCR may misread their formats.
+
+## How it works
+
+The system runs in two stages.
 
 ```
 car photo ──► [1] YOLO plate detector ──► plate crop ──► [2] CNN state classifier ──► "TEXAS"
@@ -11,7 +46,7 @@ car photo ──► [1] YOLO plate detector ──► plate crop ──► [2] C
 
 | Stage | Task | Model | Dataset |
 |---|---|---|---|
-| 1 (main) | Find plates in an image (object detection) | YOLO11 (Ultralytics), COCO-pretrained, fine-tuned | [Large License Plate Detection Dataset](https://www.kaggle.com/datasets/fareselmenshawii/large-license-plate-dataset): 25,500 / 1,000 / 400 images, YOLO labels |
+| 1 (main) | Find plates in an image (object detection) | YOLO26s (Ultralytics), COCO-pretrained, fine-tuned; YOLO11 n/s/m and YOLO26n compared | [Large License Plate Detection Dataset](https://www.kaggle.com/datasets/fareselmenshawii/large-license-plate-dataset): 25,500 / 1,000 / 400 images, YOLO labels |
 | 2 | Which of 56 US states/territories issued the plate (classification) | ResNet / EfficientNet / MobileNet, ImageNet-pretrained | [gpiosenka/us-license-plates-image-classification](https://www.kaggle.com/datasets/gpiosenka/us-license-plates-image-classification): 8,161 train crops |
 | Demo | Read the plate text | [fast-plate-ocr](https://github.com/ankandrew/fast-plate-ocr) `cct-s-v2-global-model`, pretrained on plates (not trained here); EasyOCR kept for comparison | – |
 
@@ -101,13 +136,15 @@ table of published baselines to compare against and a linked reference list. The
 ```
 configs/    sweep definitions (YAML)
 notebooks/  Colab notebooks 01-03
+pyproject.toml               makes src/plate_reader installable (pip install .)
 src/
+  plate_reader/              the installable package: detect -> crop -> state -> OCR (CLI: plate-reader)
+  pipeline.py                same as plate-reader, for running from a clone
   prepare_detection_data.py  YOLO / Pascal VOC / OpenALPR -> YOLO layout, training subsets
   train_detector.py          train + test-evaluate one YOLO run
   train_classifier.py        train + test-evaluate one state-classifier run
   tune.py                    run a sweep (resumable)
   plot_results.py            charts + summary.md
-  pipeline.py                detect -> crop -> state -> OCR (images, video, webcam)
   eval_ocr.py                plate-reading accuracy of the whole pipeline on OpenALPR US
 results/    experiment CSVs, curves, figures (committed)
 models/     final weights (small ones committed)
@@ -117,7 +154,8 @@ docs/       presentation outline
 ## Run locally (optional)
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt   # everything, including training
+pip install -e ".[ocr]"           # or just the package, editable
 python src/prepare_detection_data.py --format yolo --src <large-license-plate-dataset folder> --out data/lp_5k --train-size 5000
 python src/prepare_detection_data.py --format openalpr --src <benchmarks>/endtoend/us --out data/openalpr_us
 python src/tune.py detector --data data/lp_5k/data.yaml --extra-test data/openalpr_us/data.yaml --list
@@ -130,13 +168,28 @@ Datasets are **not** stored in this repo (see `.gitignore`). The notebooks downl
 ## Using the detector in another project
 
 ```python
-from ultralytics import YOLO
-from src.pipeline import read_plates
-detector = YOLO("models/plate_detector.pt")
+from plate_reader import load_detector, read_plates
+detector = load_detector()                         # or load_detector("path/to/your_weights.pt")
 for plate in read_plates(frame_bgr, detector):     # frame from cv2 / camera
     x1, y1, x2, y2 = plate["box"]
     crop = plate["crop"]                             # feed this to your OCR reader
 ```
+
+The weights are cached in `~/.cache/plate_reader/` (set `PLATE_READER_CACHE` to change it). Inside a
+clone of this repo `models/plate_detector.pt` is used instead.
+
+## Responsible use
+
+A license plate is personal data in many places (for example under the EU's GDPR and several US
+state laws). Only process footage you are allowed to, and keep plate logs no longer than you need them.
+
+## License
+
+[GNU AGPL-3.0](LICENSE). The detector is built on Ultralytics YOLO, which is AGPL-3.0, and Ultralytics
+applies that license to the models trained with it too. In short: you may use, change and share this
+code and the weights, but if you ship them in a product or run them behind a web service, you must
+publish your source code under the same license. For closed-source use, Ultralytics sells an
+enterprise license.
 
 ## Credits
 

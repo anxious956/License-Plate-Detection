@@ -25,6 +25,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, models, transforms
 
+from plate_reader.models import build_model  # noqa: F401  (shared with inference)
 from sweep_utils import append_row
 
 ARCHS = ["resnet18", "resnet50", "efficientnet_b0", "mobilenet_v3_large", "convnext_tiny"]
@@ -57,24 +58,6 @@ def build_transforms(augment: str, size: tuple[int, int]):
     train_tf = transforms.Compose([transforms.Resize(size), *aug, *to_tensor])
     eval_tf = transforms.Compose([transforms.Resize(size), *to_tensor])
     return train_tf, eval_tf
-
-
-def build_model(arch: str, num_classes: int, pretrained: bool, freeze_backbone: bool) -> nn.Module:
-    model = models.get_model(arch, weights="DEFAULT" if pretrained else None)
-    # Swap the ImageNet head (1000 classes) for one with our 56 classes.
-    if hasattr(model, "fc"):                       # ResNet
-        model.fc = nn.Linear(model.fc.in_features, num_classes)
-        head = model.fc
-    else:                                          # EfficientNet / MobileNet / ConvNeXt
-        last = model.classifier[-1]
-        model.classifier[-1] = nn.Linear(last.in_features, num_classes)
-        head = model.classifier[-1]
-    if freeze_backbone:
-        for p in model.parameters():
-            p.requires_grad = False
-        for p in head.parameters():
-            p.requires_grad = True
-    return model
 
 
 def find_split(root: Path, names: list[str]) -> Path:

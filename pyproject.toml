@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plate-reader"
+version = "1.0.0"
+description = "Find US license plates in photos and video (YOLO26), name the issuing state (CNN) and read the plate text (OCR)"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = ["license plate", "ALPR", "ANPR", "YOLO", "object detection", "OCR"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+# ultralytics brings torch, torchvision, opencv-python and numpy
+dependencies = ["ultralytics>=8.3.197"]
+
+[project.optional-dependencies]
+# plate text: fast-plate-ocr (default engine) and EasyOCR (for comparison)
+ocr = ["fast-plate-ocr[onnx]>=1.1.0"]
+easyocr = ["easyocr>=1.7.0"]
+# training, sweeps and charts (scripts in src/, run from a clone)
+train = ["kagglehub>=0.3.0", "pandas", "matplotlib", "seaborn", "scikit-learn", "pyyaml", "tabulate"]
+
+[project.scripts]
+plate-reader = "plate_reader.pipeline:main"
+
+[project.urls]
+Homepage = "https://github.com/anxious956/License-Plate-Detection"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["plate_reader*"]

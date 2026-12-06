@@ -19,6 +19,9 @@ wandb/
 
 # ---- Python / Jupyter ----
 __pycache__/
+build/
+dist/
+*.egg-info/
 *.pyc
 .ipynb_checkpoints/
 .venv/

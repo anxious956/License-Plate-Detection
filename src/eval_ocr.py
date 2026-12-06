@@ -21,7 +21,7 @@ from pathlib import Path
 import cv2
 import pandas as pd
 
-from pipeline import FAST_OCR_MODEL, OCR_ENGINES, PlateOCR, read_plates
+from plate_reader.pipeline import FAST_OCR_MODEL, OCR_ENGINES, PlateOCR, load_detector, read_plates
 
 
 def norm(text: str) -> str:
@@ -67,8 +67,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("results/ocr_eval.csv"))
     a = ap.parse_args()
 
-    from ultralytics import YOLO
-    detector = YOLO(a.detector)
+    detector = load_detector(a.detector)
     items = load_openalpr(a.openalpr)
     if not items:
         raise SystemExit(f"no labelled photos found in {a.openalpr}")
