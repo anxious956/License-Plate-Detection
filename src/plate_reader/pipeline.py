@@ -261,6 +261,8 @@ def main() -> None:
     src = Path(a.source)
     if a.source.isdigit() or src.suffix.lower() in VID_EXTS:
         cap = cv2.VideoCapture(int(a.source) if a.source.isdigit() else a.source)
+        if not cap.isOpened():
+            ap.error(f"could not open {'webcam' if a.source.isdigit() else 'video'} {a.source}")
         writer, n = None, 0
         while True:
             ok, frame = cap.read()

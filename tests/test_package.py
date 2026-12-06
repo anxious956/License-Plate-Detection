@@ -15,6 +15,7 @@ import sys
 import sysconfig
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import plate_reader
@@ -26,7 +27,6 @@ PLATE_TEXT = "ABC1234"
 def scene(text: str = PLATE_TEXT, state: str = "TEXAS"):
     """A plain drawing of a car's rear with a US-style plate: no photo, so nothing to license."""
     import cv2
-    import numpy as np
 
     img = np.full((480, 640, 3), (90, 90, 95), np.uint8)
     cv2.rectangle(img, (120, 140), (520, 400), (160, 160, 165), -1)  # car rear
@@ -122,7 +122,6 @@ def test_reads_a_plate(models):
 
 
 def test_empty_frame_has_no_plates(models):
-    import numpy as np
     from plate_reader import read_plates
 
     assert read_plates(np.full((480, 640, 3), 128, np.uint8), models[0]) == []
@@ -139,3 +138,46 @@ def test_cli_end_to_end(tmp_path):
     assert [d["text"] for d in found] == [PLATE_TEXT]
     assert (tmp_path / "out" / "car_annotated.jpg").exists()
     assert (tmp_path / "out" / "car_plate0.jpg").exists()
+
+
+def test_cli_video(tmp_path):
+    import cv2
+
+    # 2 s of video, the car drifting right: the same path a webcam takes, minus the camera
+    frames = 20
+    video = cv2.VideoWriter(str(tmp_path / "car.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10, (640, 480))
+    assert video.isOpened(), "OpenCV cannot write mp4 here"
+    for i in range(frames):
+        video.write(np.roll(scene(), 2 * i, axis=1))
+    video.release()
+
+    out = run_cli("--ocr", "--source", str(tmp_path / "car.mp4"), "--out", str(tmp_path / "out"))
+    assert out.returncode == 0, out.stderr
+    found = json.loads((tmp_path / "out" / "detections.json").read_text())
+    assert len({d["source"] for d in found}) == frames, "a plate was missed in some frames"
+    read_right = sum(d["text"] == PLATE_TEXT for d in found)
+    assert read_right >= 0.9 * frames, [d["text"] for d in found]  # video compression may blur a frame
+
+    annotated = cv2.VideoCapture(str(tmp_path / "out" / "annotated.mp4"))
+    assert annotated.isOpened(), "annotated.mp4 was not written"
+    assert int(annotated.get(cv2.CAP_PROP_FRAME_COUNT)) == frames
+    annotated.release()
+
+
+def test_cli_rejects_unreadable_video(tmp_path):
+    (tmp_path / "broken.mp4").write_bytes(b"not a video")
+    out = run_cli("--source", str(tmp_path / "broken.mp4"), "--out", str(tmp_path / "out"))
+    assert out.returncode != 0 and "could not open video" in out.stderr
+
+
+# ---- EasyOCR, the old engine kept for comparison: only where it is installed (one CI job) ----
+
+def test_easyocr_engine(models):
+    pytest.importorskip("easyocr")
+    from plate_reader import PlateOCR, read_plates
+
+    (plate,) = read_plates(scene(), models[0])
+    text, conf = PlateOCR("easyocr", gpu=False)(plate["crop"])
+    # EasyOCR was never trained on plates (11.7% exact on real photos): only ask that it works
+    assert text and text.isalnum() and text == text.upper()
+    assert 0 <= conf <= 1
