@@ -10,7 +10,9 @@ plate-reader --state --ocr --source car.jpg  # or a folder of photos, a video fi
 plate-reader --help                          # every option
 ```
 
-The trained models (detector 20 MB, state classifier 45 MB) download on first use. Annotated images
+No PyTorch needed: the models run with onnxruntime and download on first use (detector 38 MB, state
+classifier 45 MB). The whole install is about 270 MB, and a photo takes about 0.12 s on a laptop CPU
+with detection, state and OCR. Annotated images
 and a `detections.json` with every plate's box, confidence, state and text go to `results/demo/`.
 Needs Python 3.10 or newer. Leave out `--state`, or `[ocr]` and `--ocr`, to skip those steps. The
 package is `us-plate-reader` on PyPI; the command is `plate-reader` and the import `plate_reader`. The
@@ -201,6 +203,7 @@ src/
   plot_results.py            charts + summary.md
   eval_ocr.py                plate-reading accuracy of the whole pipeline on OpenALPR US
   eval_states.py             state accuracy on plates cut from real car photos (OpenALPR US)
+  export_onnx.py             models/*.pt -> models/*.onnx (what the package runs), and a check that both agree
 tests/      package tests (images, video, both OCR engines), run on Windows, macOS and Linux for every PR
 results/    experiment CSVs, curves, figures (committed)
 models/     final weights (small ones committed)
@@ -221,18 +224,39 @@ python src/pipeline.py --detector models/plate_detector.pt --ocr --source some_c
 
 Datasets are **not** stored in this repo (see `.gitignore`). The notebooks download them.
 
+## Runs without PyTorch (ONNX)
+
+Since 1.2.0 the package runs both models with onnxruntime. They are the same trained networks,
+exported by `src/export_onnx.py`, which also compares the two versions: on the 222 OpenALPR US photos
+the boxes match (IoU 0.999) and all 243 plates get the same state.
+
+| Laptop CPU (Intel i5-12500H), 10 photos, 17 plates | PyTorch (1.1) | ONNX (1.2) |
+|---|---|---|
+| Install size with `[ocr]` | ~1.5 GB | ~270 MB |
+| Find plates | 171 ms/photo | ~85 ms/photo |
+| Find + state + OCR | 546 ms/photo | ~120 ms/photo |
+
+The default `onnxruntime` package runs on the CPU, which works on every computer. With an NVIDIA GPU,
+install `onnxruntime-gpu` in its place and the package uses the GPU on its own. PyTorch checkpoints
+still work, for example ones you trained yourself: `pip install "us-plate-reader[torch]"`, then pass
+the `.pt` path to `load_detector` / `load_classifier` or `--detector` / `--classifier`.
+
+Measured with the ONNX models (Ultralytics 8.4 NMS settings): 96.8% of plates found and 86.0% read
+exactly on OpenALPR US (PyTorch with Ultralytics 8.3: 97.7% and 86.5%, one plate apart).
+
 ## Using the detector in another project
 
 ```python
 from plate_reader import load_detector, read_plates
-detector = load_detector()                         # or load_detector("path/to/your_weights.pt")
+detector = load_detector()                         # ONNX; or load_detector("path/to/your_weights.pt")
 for plate in read_plates(frame_bgr, detector):     # frame from cv2 / camera
     x1, y1, x2, y2 = plate["box"]
     crop = plate["crop"]                             # feed this to your OCR reader
 ```
 
 The weights are cached in `~/.cache/plate_reader/` (set `PLATE_READER_CACHE` to change it). Inside a
-clone of this repo `models/plate_detector.pt` is used instead.
+clone of this repo `models/plate_detector.onnx` is used instead when it exists (`python src/export_onnx.py`
+writes it).
 
 ## Responsible use
 

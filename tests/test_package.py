@@ -122,6 +122,35 @@ def test_reads_a_plate(models):
     assert p["state"] in (p["state_guess"], None)  # None: not sure enough to name it
 
 
+def test_runs_without_pytorch(tmp_path):
+    # the whole pipeline with torch and ultralytics made impossible to import
+    code = (
+        "import sys; sys.modules['torch'] = sys.modules['ultralytics'] = None\n"
+        "import cv2, plate_reader as pr\n"
+        "img = cv2.imread(sys.argv[1])\n"
+        "plates = pr.read_plates(img, pr.load_detector(), classifier=pr.load_classifier(), ocr=pr.PlateOCR())\n"
+        "print(plates[0]['text'])\n"
+    )
+    import cv2
+
+    cv2.imwrite(str(tmp_path / "car.png"), scene())
+    out = subprocess.run([sys.executable, "-c", code, str(tmp_path / "car.png")], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip().splitlines()[-1] == PLATE_TEXT
+
+
+def test_pytorch_weights_agree_with_onnx(models):
+    pytest.importorskip("ultralytics")  # only where us-plate-reader[torch] is installed (one CI job)
+    from plate_reader import load_classifier, load_detector, read_plates
+
+    detector, states, _ = models
+    (onnx,) = read_plates(scene(), detector, classifier=states, state_min_conf=0)
+    (pt,) = read_plates(scene(), load_detector("pt"), classifier=load_classifier("pt", device="cpu"),
+                        state_min_conf=0)
+    assert iou(onnx["box"], pt["box"]) > 0.95
+    assert onnx["state"] == pt["state"] and abs(onnx["state_conf"] - pt["state_conf"]) < 0.01
+
+
 def test_unsure_state(models):
     from plate_reader import read_plates
 

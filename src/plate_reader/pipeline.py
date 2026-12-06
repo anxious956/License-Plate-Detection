@@ -3,6 +3,9 @@
 `read_plates()` returns the box and crop of every plate in a frame, plus the state and text when a
 classifier and OCR reader are given.
 
+The models run with onnxruntime, so PyTorch is not needed. PyTorch checkpoints (.pt, from
+train_detector.py / train_classifier.py) still work with `pip install "us-plate-reader[torch]"`.
+
 Usage (after `pip install`, or `python src/pipeline.py` from a clone):
     plate-reader --source path/to/images_or_video          # detector weights download on first use
     plate-reader --ocr --source car.jpg                    # also read the plate text
@@ -30,10 +33,14 @@ VID_EXTS = {".mp4", ".avi", ".mov", ".mkv"}
 # The trained models are attached to the GitHub release, so a pip install does not need a clone.
 RELEASE = "https://github.com/anxious956/License-Plate-Detection/releases/download/v1.0.0/"
 WEIGHTS = {  # name -> (file in a clone of the repo, approximate size, SHA-256 of the release copy)
-    "detector": (Path("models/plate_detector.pt"), "20 MB",
-                 "6510225747c4fca34bb1e21560cc985cd806f43ef3f1857afe1a63757b883772"),
-    "classifier": (Path("models/state_classifier.pt"), "45 MB",
-                   "477fbcb6953a7d65f626c227993ece798503519e38a5c4134a8c04e282273a88"),
+    # ONNX (src/export_onnx.py): what the package uses
+    "detector": (Path("models/plate_detector.onnx"), "38 MB", "52a7504e7a04681540101e90a82bfe47224cfa46478330bfe94b7ecc3c10c45b"),
+    "classifier": (Path("models/state_classifier.onnx"), "45 MB", "a1c021eb93d4f4385b5c30f9423153c1ce4876f85fed9c391df48b64d3cd0bec"),
+    # the PyTorch originals, for load_detector("pt") / load_classifier("pt")
+    "detector_pt": (Path("models/plate_detector.pt"), "20 MB",
+                    "6510225747c4fca34bb1e21560cc985cd806f43ef3f1857afe1a63757b883772"),
+    "classifier_pt": (Path("models/state_classifier.pt"), "45 MB",
+                      "477fbcb6953a7d65f626c227993ece798503519e38a5c4134a8c04e282273a88"),
 }
 
 
@@ -47,7 +54,8 @@ def _sha256(path: Path) -> str:
 
 def weights_path(which: str, path: str | Path | None = None) -> Path:
     """Where a model's weights are: `path` if given, else the copy in models/ when run from a clone of
-    the repo, else a copy downloaded once from the GitHub release into ~/.cache/plate_reader/."""
+    the repo, else a copy downloaded once from the GitHub release into ~/.cache/plate_reader/.
+    `which` is "detector" or "classifier" (ONNX), or "detector_pt" / "classifier_pt" (PyTorch)."""
     if path is not None:
         return Path(path)
     local, size, sha256 = WEIGHTS[which]
@@ -79,23 +87,136 @@ def detector_path(path: str | Path | None = None) -> Path:
     return weights_path("detector", path)
 
 
+def _torch_extra(what: str) -> ImportError:
+    return ImportError(f"{what} needs PyTorch: pip install \"us-plate-reader[torch]\" "
+                       f"(or use the ONNX model, the default)")
+
+
+def _weights(which: str, path: str | Path | None) -> Path:
+    if path == "pt":  # the released PyTorch weights instead of the ONNX ones
+        return weights_path(f"{which}_pt")
+    return weights_path(which, path)
+
+
 def load_detector(path: str | Path | None = None):
-    """The trained YOLO plate detector, ready for read_plates()."""
-    from ultralytics import YOLO
-    return YOLO(str(weights_path("detector", path)))
+    """The trained YOLO plate detector, ready for read_plates().
+
+    Default: the ONNX model (no PyTorch needed). A .pt path (or "pt" for the released one) loads it
+    with Ultralytics instead, which needs `pip install "us-plate-reader[torch]"`."""
+    weights = _weights("detector", path)
+    if weights.suffix == ".onnx":
+        return OnnxDetector(weights)
+    try:
+        from ultralytics import YOLO
+    except ImportError as e:
+        raise _torch_extra(f"the PyTorch detector {weights}") from e
+    return YOLO(str(weights))
 
 
-def load_classifier(path: str | Path | None = None, device: str | None = None) -> "StateClassifier":
-    """The trained US-state classifier, ready for read_plates(classifier=...)."""
-    return StateClassifier(str(weights_path("classifier", path)), device)
+def load_classifier(path: str | Path | None = None, device: str | None = None):
+    """The trained US-state classifier, ready for read_plates(classifier=...).
+
+    Default: the ONNX model. A .pt checkpoint from train_classifier.py (or "pt" for the released one)
+    loads with PyTorch instead; `device` ("cpu", "cuda") only applies to that."""
+    weights = _weights("classifier", path)
+    if weights.suffix == ".onnx":
+        return OnnxStateClassifier(weights)
+    return StateClassifier(str(weights), device)
+
+
+def _session(path: Path):
+    import onnxruntime as ort
+
+    # Uses an NVIDIA GPU when onnxruntime-gpu is installed instead of onnxruntime, else the CPU.
+    opts = ort.SessionOptions()
+    # Detector, classifier and OCR take turns on every plate. With spinning on, each session's idle
+    # threads keep the CPU busy and slow the next one down (the full pipeline ran ~4x slower).
+    opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    providers = [p for p in ort.get_available_providers() if p != "AzureExecutionProvider"]
+    return ort.InferenceSession(str(path), opts, providers=providers)
+
+
+class OnnxDetector:
+    """The YOLO plate detector run with onnxruntime: letterbox, model, then non-maximum suppression
+    (what Ultralytics does around the same network). iou=0.5 is Ultralytics' predict default since 8.4;
+    0.7 (the older default) keeps some loose second boxes around the same plate."""
+
+    def __init__(self, path: str | Path, iou: float = 0.5):
+        self.session = _session(Path(path))
+        self.input = self.session.get_inputs()[0].name
+        meta = self.session.get_modelmeta().custom_metadata_map  # written by Ultralytics' export
+        self.size = int(json.loads(meta.get("imgsz", "[640, 640]"))[0])  # 832 for ours: the training size
+        self.stride = int(meta.get("stride", 32))
+        self.iou = iou
+
+    def detect(self, frame: np.ndarray, conf: float = 0.25) -> tuple[np.ndarray, np.ndarray]:
+        """Boxes (x1, y1, x2, y2 in frame pixels) and confidences of the plates in one BGR frame."""
+        h, w = frame.shape[:2]
+        r = min(self.size / h, self.size / w)
+        nh, nw = round(h * r), round(w * r)
+        # pad only up to a multiple of the stride, centered (Ultralytics' LetterBox with auto=True)
+        dh, dw = (self.size - nh) % self.stride / 2, (self.size - nw) % self.stride / 2
+        top, bottom = round(dh - 0.1), round(dh + 0.1)
+        left, right = round(dw - 0.1), round(dw + 0.1)
+        img = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR) if (nh, nw) != (h, w) else frame
+        canvas = cv2.copyMakeBorder(img, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(114, 114, 114))
+        x = np.ascontiguousarray(canvas[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32) / 255.0
+        cx, cy, bw, bh, score = self.session.run(None, {self.input: x})[0][0]  # 5 x 8400 candidates
+        keep = score >= conf
+        cx, cy, bw, bh, score = cx[keep], cy[keep], bw[keep], bh[keep], score[keep]
+        if not len(score):
+            return np.zeros((0, 4), np.float32), np.zeros(0, np.float32)
+        boxes = np.stack([cx - bw / 2 - left, cy - bh / 2 - top, cx + bw / 2 - left, cy + bh / 2 - top], 1) / r
+        boxes = boxes.clip(0, [w, h, w, h]).astype(np.float32)
+        xywh = np.column_stack([boxes[:, :2], boxes[:, 2:] - boxes[:, :2]])
+        idx = np.array(cv2.dnn.NMSBoxes(xywh.tolist(), score.tolist(), conf, self.iou), int).reshape(-1)
+        idx = idx[np.argsort(-score[idx])]
+        return boxes[idx], score[idx].astype(np.float32)
+
+
+def _classifier_input(crop_bgr: np.ndarray, h: int, w: int, mean: np.ndarray, std: np.ndarray) -> np.ndarray:
+    rgb = cv2.cvtColor(cv2.resize(crop_bgr, (w, h), interpolation=cv2.INTER_AREA
+                                  if crop_bgr.shape[1] > w else cv2.INTER_LINEAR), cv2.COLOR_BGR2RGB)
+    x = (rgb.astype(np.float32) / 255.0 - mean) / std
+    return np.ascontiguousarray(x.transpose(2, 0, 1)[None], dtype=np.float32)
+
+
+class OnnxStateClassifier:
+    """The state classifier run with onnxruntime. Class names, input size and normalization come from
+    the ONNX file's metadata (written by src/export_onnx.py)."""
+
+    def __init__(self, path: str | Path):
+        self.session = _session(Path(path))
+        meta = {k: json.loads(v) for k, v in self.session.get_modelmeta().custom_metadata_map.items()
+                if k in ("classes", "img_size", "mean", "std")}
+        self.classes = meta["classes"]
+        self.h, self.w = meta["img_size"]
+        self.mean = np.array(meta["mean"], dtype=np.float32)
+        self.std = np.array(meta["std"], dtype=np.float32)
+        self.input = self.session.get_inputs()[0].name
+
+    def probs(self, crop_bgr: np.ndarray) -> list[float]:
+        """Probability of every class (same order as self.classes)."""
+        logits = self.session.run(None, {self.input: _classifier_input(crop_bgr, self.h, self.w,
+                                                                        self.mean, self.std)})[0][0]
+        e = np.exp(logits - logits.max())
+        return (e / e.sum()).tolist()
+
+    def __call__(self, crop_bgr: np.ndarray) -> tuple[str, float]:
+        prob = self.probs(crop_bgr)
+        i = int(np.argmax(prob))
+        return self.classes[i], float(prob[i])
 
 
 class StateClassifier:
-    """Loads a checkpoint written by train_classifier.py."""
+    """A PyTorch checkpoint written by train_classifier.py (needs `us-plate-reader[torch]`)."""
 
     def __init__(self, ckpt_path: str, device: str | None = None):
-        import torch
-        from .models import build_model
+        try:
+            import torch
+            from .models import build_model
+        except ImportError as e:
+            raise _torch_extra(f"the PyTorch classifier {ckpt_path}") from e
 
         self.torch = torch
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -110,10 +231,8 @@ class StateClassifier:
 
     def probs(self, crop_bgr: np.ndarray) -> list[float]:
         """Probability of every class (same order as self.classes)."""
-        rgb = cv2.cvtColor(cv2.resize(crop_bgr, (self.w, self.h), interpolation=cv2.INTER_AREA
-                                      if crop_bgr.shape[1] > self.w else cv2.INTER_LINEAR), cv2.COLOR_BGR2RGB)
-        x = (rgb.astype(np.float32) / 255.0 - self.mean) / self.std
-        x = self.torch.from_numpy(x.transpose(2, 0, 1)).unsqueeze(0).to(self.device)
+        x = self.torch.from_numpy(_classifier_input(crop_bgr, self.h, self.w, self.mean, self.std))
+        x = x.to(self.device)
         with self.torch.no_grad():
             return self.model(x).softmax(1)[0].tolist()
 
@@ -186,7 +305,7 @@ STATE_MIN_CONF = 0.4
 
 
 def read_plates(frame: np.ndarray, detector, conf: float = 0.25, pad: float = 0.05,
-                classifier: StateClassifier | None = None, ocr: PlateOCR | None = None,
+                classifier: OnnxStateClassifier | StateClassifier | None = None, ocr: PlateOCR | None = None,
                 state_min_conf: float = STATE_MIN_CONF) -> list[dict]:
     """Detect every plate in one BGR frame and return box, crop, and optional state/text.
 
@@ -195,8 +314,12 @@ def read_plates(frame: np.ndarray, detector, conf: float = 0.25, pad: float = 0.
     state_min_conf=0 to always get a state."""
     h, w = frame.shape[:2]
     out = []
-    result = detector.predict(frame, conf=conf, verbose=False)[0]
-    for (x1, y1, x2, y2), score in zip(result.boxes.xyxy.cpu().numpy(), result.boxes.conf.cpu().numpy()):
+    if hasattr(detector, "detect"):  # OnnxDetector
+        boxes, scores = detector.detect(frame, conf)
+    else:  # an Ultralytics YOLO model
+        result = detector.predict(frame, conf=conf, verbose=False)[0]
+        boxes, scores = result.boxes.xyxy.cpu().numpy(), result.boxes.conf.cpu().numpy()
+    for (x1, y1, x2, y2), score in zip(boxes, scores):
         px, py = (x2 - x1) * pad, (y2 - y1) * pad  # a little margin so edge characters are not cut
         x1, y1 = int(max(0, x1 - px)), int(max(0, y1 - py))
         x2, y2 = int(min(w, x2 + px)), int(min(h, y2 + py))
@@ -235,10 +358,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="plate-reader", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    ap.add_argument("--detector", help="trained YOLO weights; default: models/plate_detector.pt if it "
-                    "exists, else the release copy (downloaded once)")
+    ap.add_argument("--detector", help="detector weights, .onnx or .pt (.pt needs us-plate-reader[torch]); "
+                    "default: models/plate_detector.onnx if it exists, else the release copy (downloaded once)")
     ap.add_argument("--state", action="store_true", help="name the US state (downloads the classifier once)")
-    ap.add_argument("--classifier", help="a state classifier checkpoint of your own (implies --state)")
+    ap.add_argument("--classifier", help="a state classifier of your own, .onnx or .pt (implies --state)")
     ap.add_argument("--state-min-conf", type=float, default=STATE_MIN_CONF,
                     help="report the state as unknown when the classifier is less sure than this (0-1); "
                     f"0 = always name one; default: {STATE_MIN_CONF}")

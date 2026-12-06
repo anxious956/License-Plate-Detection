@@ -1,5 +1,5 @@
 # Install the package the way a user would and run tests/ on Windows, macOS and Linux,
-# with every Python version the package supports; EasyOCR in one extra job.
+# with every Python version the package supports; EasyOCR and PyTorch weights in one extra job.
 name: Tests
 
 on:
@@ -29,10 +29,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: CPU-only PyTorch on Linux (the default Linux wheel brings ~3 GB of CUDA)
-        if: runner.os == 'Linux'
-        run: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - name: Install the package with OCR
+      - name: Install the package with OCR (no PyTorch)
         run: python -m pip install ".[ocr,test]"
       - name: Run the tests outside the checkout, so the models download from the release
         working-directory: ${{ runner.temp }}
@@ -40,9 +37,9 @@ jobs:
           PLATE_READER_CACHE: ${{ runner.temp }}/plate_reader_cache
         run: python -m pytest "${{ github.workspace }}/tests" -v -p no:cacheprovider
 
-  # EasyOCR (the old engine, kept for comparison) downloads ~100 MB more, so it gets one job, not twelve
+  # EasyOCR (the old engine, kept for comparison) and PyTorch checkpoints need PyTorch: one job, not twelve
   easyocr:
-    name: ubuntu-latest / Python 3.12 / EasyOCR
+    name: ubuntu-latest / Python 3.12 / EasyOCR + PyTorch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,8 +48,8 @@ jobs:
           python-version: "3.12"
       - name: CPU-only PyTorch
         run: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - name: Install the package with both OCR engines
-        run: python -m pip install ".[ocr,easyocr,test]"
+      - name: Install the package with both OCR engines and PyTorch support
+        run: python -m pip install ".[ocr,easyocr,torch,test]"
       - name: Run the tests outside the checkout
         working-directory: ${{ runner.temp }}
         env:

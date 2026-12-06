@@ -1,6 +1,10 @@
 # PyTorch + torchvision are preinstalled on Colab. Locally, install the CUDA build first:
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 ultralytics>=8.3.0
+# ONNX export (src/export_onnx.py) and the ONNX runtime the package uses
+onnx
+onnxslim
+onnxruntime>=1.17
 kagglehub>=0.3.0
 # Plate OCR: fast-plate-ocr (trained on plates, the default) and EasyOCR (kept for comparison).
 # Both pull in opencv-python-headless. On a PC that already has opencv-python (needed for the webcam
