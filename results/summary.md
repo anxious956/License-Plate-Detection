@@ -62,10 +62,10 @@ architecture=mobilenet_v3_large                                                 
 
 ## State classifier on real car photos
 
-Plates cut out of the OpenALPR US photos by our detector, states read off the plates by hand (`results/openalpr_us_states.csv`, `src/eval_states.py`).
+Plates cut out of the OpenALPR US photos by our detector, states read off the plates by hand (`results/openalpr_us_states.csv`, `src/eval_states.py`). Below confidence `min_conf` the package says "state unsure": `answered_pct` is how often it names a state, `accuracy_when_answered_pct` how often that state is right, `unclear_answered_pct` how often it still names one for the plates a person could not.
 
 ```
-          classifier  plates  accuracy_pct  accuracy_name_visible_pct  accuracy_design_only_pct  top3_pct                                                                                                                                 top_mixups
-         final_tuned     176          21.0                       44.7                       3.0      24.4 California->Rhode Island (28), Missouri->Rhode Island (22), Missouri->Minnesota (14), Missouri->Connecticut (8), Missouri->Puerto Rico (7)
-final_fast_realistic     176          83.0                       97.4                      72.0      93.8                      Missouri->Oregon (4), Missouri->Georgia (4), Missouri->Washington (3), Missouri->Missippi (2), Missouri->Colorado (2)
+          classifier  plates  accuracy_pct  accuracy_name_visible_pct  accuracy_design_only_pct  top3_pct  min_conf  answered_pct  accuracy_when_answered_pct  unclear_answered_pct                                                                                                                                 top_mixups
+         final_tuned     176          21.0                       44.7                       3.0      24.4       0.4          33.5                        55.9                  17.1 California->Rhode Island (28), Missouri->Rhode Island (22), Missouri->Minnesota (14), Missouri->Connecticut (8), Missouri->Puerto Rico (7)
+final_fast_realistic     176          83.0                       97.4                      72.0      93.8       0.4          69.3                        95.9                  43.9                      Missouri->Oregon (4), Missouri->Georgia (4), Missouri->Washington (3), Missouri->Missippi (2), Missouri->Colorado (2)
 ```

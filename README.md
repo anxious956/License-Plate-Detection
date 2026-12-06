@@ -139,6 +139,12 @@ mostly Missouri (70), California (58) and Texas (20); the faded Missouri plates 
 (46/70 right, 100/106 for all other states); and the augmentation was designed after looking at
 these crops, although no test photo was used for training or for choosing the checkpoint.
 
+Why Missouri: almost all of its test plates are the 2000s "bluebird" design, small "Missouri" script
+at the top, a sticker in the middle (`AB1 C2D`) and often a St. Louis dealer frame. The training set's
+149 Missouri photos are mostly clean collector plates, many of older designs. More real photos of that
+design would fix it, but the 26,900-photo detector dataset (mostly outside the US) has only about 4. With
+"state unsure" (below), 31 of the 36 Missouri plates it still names are right; the rest say unsure.
+
 ### "State unsure" instead of a wrong guess
 
 The classifier always has a best answer, even for a plate with no state on it (a dealer or show

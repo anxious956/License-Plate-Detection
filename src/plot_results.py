@@ -317,7 +317,9 @@ def real_photo_chart(results: Path, out: Path) -> None:
     labels = {"final_tuned": "Before: ResNet50, light augmentation",
               "final_fast_realistic": "After: ResNet18, realistic augmentation"}
     metrics = [("accuracy_pct", "All plates"), ("accuracy_name_visible_pct", "State name readable"),
-               ("accuracy_design_only_pct", "Name hidden (design only)"), ("top3_pct", "Right state in top 3")]
+               ("accuracy_design_only_pct", "Name hidden (design only)"), ("top3_pct", "Right state in top 3"),
+               ("accuracy_when_answered_pct", "Right when sure (else \"unsure\")")]
+    metrics = [m for m in metrics if m[0] in ev.columns]
     rows = [r for _, r in ev.iterrows() if r["classifier"] in labels]
     if not rows:
         return
@@ -407,7 +409,10 @@ def main() -> None:
         ev = pd.read_csv(f).drop(columns=["checkpoint"], errors="ignore")
         md += ["## State classifier on real car photos", "",
                "Plates cut out of the OpenALPR US photos by our detector, states read off the plates by hand "
-               "(`results/openalpr_us_states.csv`, `src/eval_states.py`).", ""]
+               "(`results/openalpr_us_states.csv`, `src/eval_states.py`). Below confidence `min_conf` the "
+               "package says \"state unsure\": `answered_pct` is how often it names a state, "
+               "`accuracy_when_answered_pct` how often that state is right, `unclear_answered_pct` how often "
+               "it still names one for the plates a person could not.", ""]
         try:
             md += [ev.to_markdown(index=False), ""]
         except ImportError:
