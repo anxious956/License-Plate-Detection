@@ -2,6 +2,10 @@
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 ultralytics>=8.3.0
 kagglehub>=0.3.0
+# Plate OCR: fast-plate-ocr (trained on plates, the default) and EasyOCR (kept for comparison).
+# Both pull in opencv-python-headless. On a PC that already has opencv-python (needed for the webcam
+# window) you can install them with --no-deps instead and add their small dependencies by hand.
+fast-plate-ocr[onnx]>=1.1.0
 easyocr>=1.7.0
 opencv-python
 pandas

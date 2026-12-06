@@ -6,6 +6,7 @@ This is also the hand-off point for the separate OCR camera project: the
 Usage:
     python src/pipeline.py --detector models/plate_detector.pt --source path/to/images_or_video
     python src/pipeline.py --detector ... --classifier models/state_classifier.pt --ocr --source ...
+    python src/pipeline.py --detector ... --ocr --ocr-engine easyocr --source ...   # old OCR, for comparison
     python src/pipeline.py --detector ... --source 0          # webcam
 """
 from __future__ import annotations
@@ -50,15 +51,47 @@ class StateClassifier:
         return self.classes[i], float(prob[i])
 
 
-class PlateOCR:
-    """EasyOCR restricted to plate characters. Keeps the tallest text line (the plate number,
-    not the small state name / slogan)."""
+OCR_ENGINES = ("fast", "easyocr")
+FAST_OCR_MODEL = "cct-s-v2-global-model"
 
-    def __init__(self, gpu: bool = True):
-        import easyocr
-        self.reader = easyocr.Reader(["en"], gpu=gpu, verbose=False)
+
+class PlateOCR:
+    """Reads the text on a plate crop.
+
+    engine="fast" (default): fast-plate-ocr, a small pretrained model made for license plates.
+        On the 222 OpenALPR US photos the full pipeline reads 86.5% of plates exactly
+        (src/eval_ocr.py, results/ocr_eval.csv).
+    engine="easyocr": general-purpose EasyOCR, kept for comparison. It was never trained on plates
+        and reads 11.7% of the same plates exactly.
+    """
+
+    def __init__(self, engine: str = "fast", model: str = FAST_OCR_MODEL, gpu: bool = True):
+        if engine not in OCR_ENGINES:
+            raise ValueError(f"unknown OCR engine {engine!r}, choose from {OCR_ENGINES}")
+        self.engine = engine
+        if engine == "fast":
+            from fast_plate_ocr import LicensePlateRecognizer
+            self.reader = LicensePlateRecognizer(model, device="auto")
+        else:
+            import easyocr
+            self.reader = easyocr.Reader(["en"], gpu=gpu, verbose=False)
 
     def __call__(self, crop_bgr: np.ndarray) -> tuple[str, float]:
+        if self.engine == "fast":
+            return self._read_fast(crop_bgr)
+        return self._read_easyocr(crop_bgr)
+
+    def _read_fast(self, crop_bgr: np.ndarray) -> tuple[str, float]:
+        pred = self.reader.run(cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB), return_confidence=True)[0]
+        text = re.sub(r"[^A-Z0-9]", "", pred.plate.upper())
+        # char_probs has one entry per slot (padding included): the plate is only as sure as its
+        # least certain real character
+        probs = pred.char_probs[:len(pred.plate)] if pred.char_probs is not None else []
+        return text, float(np.min(probs)) if len(probs) else 0.0
+
+    def _read_easyocr(self, crop_bgr: np.ndarray) -> tuple[str, float]:
+        """EasyOCR restricted to plate characters. Keeps the tallest text line (the plate number,
+        not the small state name / slogan)."""
         gray = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2GRAY)
         if gray.shape[0] < 64:  # upscale tiny crops, OCR does much better
             s = 64 / gray.shape[0]
@@ -111,7 +144,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--detector", required=True, help="trained YOLO weights (best.pt)")
     ap.add_argument("--classifier", help="state classifier checkpoint from train_classifier.py")
-    ap.add_argument("--ocr", action="store_true", help="read plate text with EasyOCR")
+    ap.add_argument("--ocr", action="store_true", help="read the plate text")
+    ap.add_argument("--ocr-engine", choices=OCR_ENGINES, default="fast",
+                    help="fast = fast-plate-ocr, trained on plates (default); easyocr = general-purpose EasyOCR")
+    ap.add_argument("--ocr-model", default=FAST_OCR_MODEL, help="fast-plate-ocr model name")
     ap.add_argument("--source", required=True, help="image, folder of images, video file, or webcam index")
     ap.add_argument("--out", default="results/demo", type=Path)
     ap.add_argument("--conf", type=float, default=0.25)
@@ -121,7 +157,7 @@ def main() -> None:
     from ultralytics import YOLO
     detector = YOLO(a.detector)
     classifier = StateClassifier(a.classifier) if a.classifier else None
-    ocr = PlateOCR() if a.ocr else None
+    ocr = PlateOCR(a.ocr_engine, a.ocr_model) if a.ocr else None
     a.out.mkdir(parents=True, exist_ok=True)
     log = []
 
