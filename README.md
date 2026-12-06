@@ -184,7 +184,7 @@ src/
   plot_results.py            charts + summary.md
   eval_ocr.py                plate-reading accuracy of the whole pipeline on OpenALPR US
   eval_states.py             state accuracy on plates cut from real car photos (OpenALPR US)
-tests/      package tests, run on Windows, macOS and Linux for every PR
+tests/      package tests (images, video, both OCR engines), run on Windows, macOS and Linux for every PR
 results/    experiment CSVs, curves, figures (committed)
 models/     final weights (small ones committed)
 docs/       presentation outline

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "us-plate-reader"
-version = "1.0.2"
+version = "1.0.3"
 description = "Find US license plates in photos and video (YOLO26), name the issuing state and read the plate text"
 readme = "README.md"
 license = "AGPL-3.0-only"
